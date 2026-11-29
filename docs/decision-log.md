@@ -52,6 +52,22 @@ on the A14 turned up.
     tap on the same answer removes it.
 - **Not yet:** pushing to the hosted project, then
   `supabase db advisors --remote`. That needs Thenuja's login.
+  *(Later the same day: pushed, Thenuja approving, from the new laptop
+  with `supabase login` and no database password (see hosting.md, "The
+  CLI"). The dry run listed only this migration and no seeds. The hosted
+  project has 91 migrations, and the four functions show
+  `search_path=public`. The advisor went from 86 warnings to 82, with no
+  `function_search_path_mutable` left.)*
+  - The other 82, recorded so they aren't rediscovered:
+    - 25 are "SECURITY DEFINER function executable", on purpose: the
+      functions the app calls, and signup's `text_is_allowed` for
+      `anon`.
+    - 2 are Auth settings: the leaked-password check and the MFA
+      options.
+    - 51 `auth_rls_initplan` and 4 `multiple_permissive_policies` are
+      performance. The policies call `auth.uid()` per row, where
+      `(select auth.uid())` runs once per query. A mechanical cleanup
+      worth doing before real growth; not scheduled.
 
 **2. Keep-alive** (`.github/workflows/keep-alive.yml`).
 - A free project pauses after about a week without requests (hosting.md,
@@ -84,7 +100,8 @@ on the A14 turned up.
   workflows in a public repo after 60 days without a commit, and emails
   first.
 - **Not yet:** the two secrets and a first manual run, which Thenuja does
-  after the push.
+  after the push. *(Later the same day: both secrets set, and run #1
+  succeeded in 8 s.)*
 
 **3. The security re-check passes on a fresh clone**
 (`phase10_slice2_suite.js`). Two checks failed on the new laptop, with

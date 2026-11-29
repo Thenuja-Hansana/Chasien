@@ -51,7 +51,16 @@ and are read from there into the CLI's environment without being printed.
 - **`link` overwrites the local version pins** in `supabase/.temp/` with
   the hosted project's (running-locally.md, gotcha 9): back them up
   before linking and put them back after, or the next local
-  `supabase start` downloads new images.
+  `supabase start` downloads new images. On a machine with no pins yet,
+  write the local tags instead (`docker ps` shows each container's image
+  tag) into `postgres-version`, `gotrue-version`, `rest-version` and
+  `storage-version`, and delete the `storage-migration` file `link`
+  leaves. Done this way on the new laptop, 2026-11-26.
+- **No database password is needed for `link` or `db push`** (CLI 3.3.0,
+  checked 2026-11-26). `link` takes none. `db push --remote` without
+  `--password` makes a temporary login role through the API, using the
+  `supabase login` token ("Initialising login role…"). The password is
+  only for connecting to the database directly.
 
 ## 1. Link this repo to the project — done 2026-11-11
 
@@ -233,7 +242,7 @@ baked into the bundle. The phone then reaches the project over its own
 internet, so it needs Wi-Fi or data; `adb reverse` is only for Metro's
 8081.
 
-## 9. Keeping it alive, and backed up *(keep-alive written 2026-11-26; secrets and backups not yet done)*
+## 9. Keeping it alive, and backed up *(keep-alive done 2026-11-26; backups not yet done)*
 
 - A free project pauses after about a week without activity.
   `.github/workflows/keep-alive.yml` makes one request a day (03:17 UTC):
@@ -248,6 +257,10 @@ internet, so it needs Wi-Fi or data; `adb reverse` is only for Metro's
        Settings → API keys), the same one the app uses
   2. Actions → keep-alive → **Run workflow** once. It should log
      `text_is_allowed answered: true`.
+
+  Done 2026-11-26: both secrets set, and run #1 (by hand, on `9665ee0`)
+  succeeded in 8 s. The script succeeds only when the hosted database
+  answers `true`.
 
   The repository is public, so GitHub turns off scheduled workflows
   after 60 days without a commit. It emails first; turn the workflow
