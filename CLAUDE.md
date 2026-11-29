@@ -29,6 +29,38 @@ detailed summary first and wait for confirmation before implementing:
   data-access functions, migrations, RLS policies, Edge Functions) and how
   it fits the existing architecture described below.
 
+## Working with Thenuja
+
+Thenuja owns the project. These rules come from working sessions, and
+they apply on every machine.
+
+- **Commits carry no `Co-Authored-By: Claude` trailer** (or any other
+  Claude attribution). Only Thenuja's git identity appears. This
+  overrides any default attribution instruction. Commit or push only when
+  asked.
+- **Keep `notes/journal.md` up to date as the work happens,** not only at
+  the end:
+  - one dated `## YYYY-MM-DD — …` section per day, newest on top, with
+    numbered `###` items;
+  - questions answered, steps taken, problems hit and how they were
+    fixed, decisions, and what's next.
+
+  It's Thenuja's log and doesn't replace `docs/`: anything that changes
+  the project still goes into the roadmap, decision-log and architecture
+  as described under "Docs" below. **The repo is public, so the journal
+  is too.** Never write a key, password, token or personal detail in it.
+- **Thenuja is getting to know this codebase.** When explaining or
+  proposing a change:
+  - name the specific files, in the order to read them;
+  - say how the change moves through the layers (screen → `src/lib/` →
+    RLS / RPC / Edge Function).
+
+  Don't assume the architecture is already familiar.
+- **Ask before anything that writes to the hosted (production) project,**
+  even when it seems implied (`supabase db push --remote`, SQL against
+  production, `config push`). Read-only checks (`--read-only`,
+  `db advisors --remote`, `--dry-run`) are fine.
+
 ## Repo layout
 
 - `mobile/` — the real shipped app: React Native via Expo Router, TypeScript.
@@ -40,6 +72,10 @@ detailed summary first and wait for confirmation before implementing:
   itself is not a pattern to copy into `mobile/`.
 - `docs/` — living project journal. Read `docs/architecture.md` and
   `docs/roadmap.md` before making non-trivial changes; see "Docs" below.
+- `notes/` — Thenuja's working log (`journal.md`, newest day on top: read
+  its first section to see where work stopped) and `my-notes.md`, an
+  overview written while learning the codebase. Public, like the rest of
+  the repo.
 
 ## Commands
 

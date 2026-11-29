@@ -39,6 +39,9 @@ chasien/
 │                             decisions *and* a full code walkthrough, deep
 │                             enough to onboard someone from zero.
 │
+├── notes/           Thenuja's working log (journal.md, newest day on top)
+│                     and my-notes.md, an overview of the codebase.
+│
 ├── mobile/          React Native (Expo Router, TypeScript) client — the
 │                     actual shipped app. Screens in src/app/, all data
 │                     access in src/lib/.

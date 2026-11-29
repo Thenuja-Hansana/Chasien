@@ -27,6 +27,21 @@ Supabase project and sends real email from `chasien.com`.
 - An organisation account's D-U-N-S number can take 30 days, so start it
   early.
 
+**Where Phase 11 stands (2026-11-29):**
+- **Done:** slices 1, 2 and 4.
+- **Slice 3:** done apart from one step, making Thenuja an app admin on
+  the hosted project (hosting.md step 6, one SQL insert). Its follow-up
+  (`search_path`, `20261126090000`) is on the hosted project.
+- **Slice 5:** the keep-alive is live. Still to do:
+  - the app against the hosted backend;
+  - Phase 2's auth checks there;
+  - a real domain-verification email;
+  - a push notification;
+  - backups.
+- **Slice 6 (R2):** not started.
+
+Day-to-day progress is in `notes/journal.md` (newest day first).
+
 The dated entries below are the history, oldest first.
 
 **2026-08-31: Phase 6 — Chat & realtime.** Chat is real end to end — a

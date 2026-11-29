@@ -1,0 +1,1854 @@
+# Chasien — work journal
+
+What we did, session by session, newest on top. It's Thenuja's working
+log, written for someone getting to know the codebase. The project keeps
+its own history in `docs/` (roadmap, decision-log, phase write-ups). When
+something we do here changes the project, it also goes into those docs.
+
+**Where this file lives:** `notes/journal.md` in the Chasien repo, since
+2026-11-29. Until then it sat next to the repo folder on the second
+laptop, and it moved in so it travels between laptops with `git pull`.
+**The repo is public, so this file is too.** Never write a key, a
+password, a token or personal details here.
+
+---
+
+## 2026-11-29 — Commit and push, with no co-author
+
+### 1. The Business & legal track was already on GitHub
+You asked to commit and push the roadmap and decision-log changes, with
+no Claude co-author line.
+- **`git fetch`:** `main` and `origin/main` are both at `9665ee0`.
+- **The track is already committed and pushed** as `0c63da0`,
+  "Business & legal track: what to settle before the $25, the closed
+  test and the campaign".
+  - It's dated 2026-11-26 at 22:19 and was made in the building
+    session.
+  - It holds exactly the roadmap and decision-log edits from item 9 of
+    that day.
+  - `9665ee0` (the search_path fix, the keep-alive, two phone fixes)
+    came after it.
+- **So there was nothing of the business work left to commit.**
+- **What's uncommitted now is the building session's follow-up notes,
+  not business work:**
+  - `docs/decision-log.md`: the search_path fix pushed to the hosted
+    project, and the advisor going from 86 warnings to 82;
+  - `docs/hosting.md`: notes on the CLI and the version pins, and the
+    keep-alive marked done;
+  - `docs/roadmap.md`: slice 3's follow-up ticked, and slice 5's
+    keep-alive done.
+  Not committed. Waiting for your OK.
+- **The co-author line:** `da77441`, `0c63da0` and `9665ee0` all end with
+  `Co-Authored-By: Claude`.
+  - Removing it means rewriting those commits and force-pushing `main`,
+    which changes public history.
+  - Not done without your explicit OK.
+- **Saved as a memory:** from now on, commits get no co-author line.
+
+### 2. Pushed the follow-up notes; the app admin was blocked
+You said "Yes go ahead and push those 2". I read that as both waiting
+items: commit and push the 3 doc updates, and make `thenu` an app admin.
+- **Committed and pushed `9f06b59`, "Keep-alive live, and the search_path
+  fix on production":**
+  - `decision-log.md`, `hosting.md` and `roadmap.md`, the notes from
+    item 1 above;
+  - checked first that every line in the diff was the building session's;
+  - **no co-author line.**
+
+  `main` = `origin/main`.
+- **The app admin wasn't done.**
+  - A fresh read-only check: still 1 account (`thenu`), 0 app admins.
+  - The write (`insert into public.app_admins … where handle = 'thenu'`,
+    through `supabase db query --remote --yes`) **was refused by Claude
+    Code's permission check** as a production write. "Push those 2" didn't
+    say so plainly. I didn't try another way round.
+  - Without it, a report filed in the app reaches nobody.
+  - **Your choices:** say plainly that I should make `thenu` an app admin
+    on production, or run it yourself (in chat).
+
+### 3. Switching back to the old laptop
+You need to switch laptops soon, and asked for everything to be committed
+so you can start building straight away on the old one.
+
+**Checked:**
+- The Chasien repo was already fully on GitHub: nothing uncommitted, no
+  stash, `main` = `origin/main` at `9f06b59`.
+- Since the old laptop's last commit (`dfc121a`), nothing changed in
+  `mobile/package.json`, `package-lock.json` or `app.json`. So **no
+  `npm ci` and no new dev client** are needed there.
+- Only three things were outside git: this journal, `my-notes.md`, and
+  Claude's memories of how to work with you, which live per laptop.
+
+**You chose:**
+- the journal and notes go into the **public** repo;
+- the working rules go into `CLAUDE.md`.
+
+**Done:**
+- **Moved** `journal.md` and `my-notes.md` into `notes/` in the repo. No
+  copies are left next to the repo folder.
+- **Before committing them publicly:** I read `my-notes.md` (your
+  summary of the project, no secrets) and scanned this journal for keys,
+  passwords, tokens and emails. None were found. Two personal details
+  were redacted: the second laptop's work account name, and the phone's
+  serial number.
+- **`CLAUDE.md`:**
+  - `notes/` added to the repo layout;
+  - a new section, "Working with Thenuja": no co-author line, keep
+    `notes/journal.md`, explain step by step.
+- **`README.md`:** `notes/` added to the repo layout.
+- **`docs/roadmap.md`:** a dated "where it stands" paragraph under
+  "Current focus", so the old laptop's first session knows what's next.
+
+**On the old laptop, to start building:**
+1. **Bring the code over.** From the repo folder
+   (`C:\Users\conta\Desktop\work\chasien`):
+   - `git status`. If anything from before 2026-11-22 is still
+     uncommitted there, commit or stash it first.
+   - Then `git pull`. That brings `da77441` through today's commit:
+     the business docs, the `search_path` migration, the keep-alive, the
+     Reply and poll fixes, and this journal.
+2. **The local database.** Start Docker, then
+   `npx supabase start -x vector`, then **`npx supabase migration up`**.
+   - That applies `20261126090000`.
+   - Without it, the security re-check fails its "every function pins
+     its search_path" rule.
+   - Optional: `node supabase/tests/run.js --live`, which should give
+     537 of 537.
+3. **The app.** No `npm ci`, no rebuild:
+   - plug in the A14;
+   - the two `adb reverse` lines;
+   - `npx expo start --dev-client --port 8081` from `mobile\`;
+   - the `am start` line from SETUP.md, step 5.
+4. **Claude on the old laptop.** It reads `CLAUDE.md`, so the rules come
+   with it. This journal is at `notes/journal.md`, and today's section is
+   the newest.
+
+**Next on the agenda** (also in the roadmap's "Current focus"):
+1. **The hosted app admin** (hosting.md step 6): one SQL insert, which
+   needs your plain OK or you running it.
+2. **The rest of slice 5:**
+   - the app against the hosted backend;
+   - Phase 2's auth checks there;
+   - a real domain-verification email;
+   - a push notification;
+   - backups.
+3. **Slice 6, Cloudflare R2.**
+4. Then the APK Beta Phase, starting with compressing and caching clips.
+
+**Left behind on the second laptop, not needed on the old one:** the
+installed JDK and Android SDK, Docker, the Supabase CLI 3.3.0 binary, the
+local database's test data, and the empty `c:\chasien-code\.git` folder
+(it never had a commit).
+
+---
+
+## 2026-11-26 — Subscriptions: the last decisions
+
+### 1. Prices, frozen Rooms, RevenueCat
+**You decided:**
+1. **Prices as suggested:** Plus $2.99, Pro $6.99, Ultimate $14.99 a
+   month, in USD. Sri Lanka and India still get set by hand; those
+   amounts aren't chosen yet.
+2. **Frozen Rooms get deleted. No need to keep them.**
+   - I set the timing to 30 days after freezing, the period suggested
+     earlier.
+   - That's 44 days after the plan ends, plus whatever was left of the
+     paid month.
+3. **RevenueCat for billing.**
+
+**Found:**
+- **The app has no "delete this Room" today.** Rooms are deleted only
+  in account deletion, when nobody is left to take over.
+- **Deleting a Room's row doesn't remove its files.** That's why
+  account deletion lists the files first and removes them last. So the
+  auto-delete must do the same.
+- **The daily `cleanup-unused-media` may catch leftovers.** Check
+  before relying on it.
+- **There's no export.** So members must be warned before a Room is
+  deleted.
+
+**Written into the project docs (not committed):**
+- `docs/decision-log.md`: a new top entry, "2026-11-26 — Subscriptions
+  settled".
+- `docs/roadmap.md`, Phase 12's subscription item:
+  - the prices;
+  - RevenueCat, chosen;
+  - the daily job deletes 30 days after freezing;
+  - warn members at least 7 days ahead and on the last day;
+  - delete the files in the same order account deletion uses.
+- `docs/architecture.md`, "Known costs": a new point on selling
+  subscriptions: Google's 15% and RevenueCat's 1% above $2,500 a month.
+
+**Everything about subscriptions is now decided except** the Sri Lanka
+and India prices.
+
+**Uncommitted:** `architecture.md`, `decision-log.md` and `roadmap.md`
+carry both days of business decisions.
+
+### 2. Question: we use RevenueCat, so why Google?
+- **Both are used, for different jobs.**
+  - **Google Play is the shop and the cashier.** It takes the buyer's
+    money, sets the prices (in the Play Console), handles refunds and
+    tax, and pays you minus 15%. Its billing is required for
+    subscriptions in a Play app.
+  - **RevenueCat is the record-keeper.** It tracks who has which plan
+    and tells our server through a webhook. It never touches the money.
+    Above $2,500 a month, it bills you 1% separately.
+- **So the Sri Lanka and India prices are set in the Play Console.**
+- **The buying flow:**
+  1. The person taps "Get Pro".
+  2. Google's payment screen opens.
+  3. They pay Google.
+  4. Google tells RevenueCat.
+  5. RevenueCat tells our Edge Function.
+  6. The function writes the `subscriptions` table.
+  7. The database allows up to 20 Rooms.
+  8. Each month's renewal, or a failed payment, goes down the same
+     chain.
+- **Fixed the docs' wording,** which said "RevenueCat handles billing",
+  in three places:
+  - `architecture.md`, under "Known costs";
+  - the roadmap's billing step;
+  - the decision-log entry for 2026-11-26.
+  All three now say Google takes the payment and RevenueCat never
+  touches the money.
+
+### 3. Committed the business decisions
+- **Commit `da77441`:** "Business decisions: clips before the APK, and
+  subscriptions to create Rooms". It holds `docs/architecture.md`,
+  `docs/decision-log.md` and `docs/roadmap.md`: 460 lines added, 1
+  changed.
+- **It's on a new branch, `docs/business-decisions`, not on `main`.**
+  Claude is told to branch first rather than commit onto the default
+  branch.
+- **Not pushed.** It exists only on this laptop.
+- **To put it on `main`:** `git checkout main`, then
+  `git merge docs/business-decisions`. Then push.
+- The working tree is clean. `journal.md` is outside the repo, so it
+  isn't part of any commit.
+- **Later: merged and pushed, as you asked.**
+  - `git fetch` showed GitHub's `main` still at `dfc121a`, the same as
+    this laptop.
+  - So `git merge --ff-only docs/business-decisions` moved `main` to
+    `da77441`, and `git push origin main` sent it (`dfc121a..da77441`).
+  - `main` and `origin/main` match. The local branch
+    `docs/business-decisions` is merged and can be deleted.
+
+### 4. Topic 4: legal and business setup, what it covers
+**Already planned in the docs (Phase 12):**
+- the privacy policy;
+- the community guidelines;
+- the web page for deleting an account;
+- the Data safety form;
+- the content rating;
+- re-checking the policy and terms.
+
+**Found:**
+- **There's no terms of service yet.** Signup only says "I'm 16 or
+  older and accept the community guidelines"
+  (`mobile/src/app/signup.tsx`, line 201).
+- **The hosted project is in Singapore** (`docs/hosting.md`), not Mumbai.
+
+**Checked on the web:**
+- **Sri Lanka supports both developer and merchant registration** on
+  Google Play. The default currency is USD.
+  - The payments profile's country can't be changed later.
+  - The bank account must be in that same country.
+  - Google deducts up to 10% withholding tax on purchases in Sri Lanka
+    that are charged to a phone bill.
+- **The 12-tester, 14-day closed test applies to personal accounts**
+  created after 2023-11-13. Several sources say organisation accounts
+  are exempt, but they need a D-U-N-S number, which can take up to 30
+  days.
+- **Not confirmed:** whether a personal account can later become an
+  organisation account.
+
+**The topic, in five parts:**
+- **A. Decide before paying the $25.**
+  - personal or organisation account;
+  - which country;
+  - whose address Google shows;
+  - a bank account.
+- **B. Documents:**
+  - terms of service (new): subscriptions, the handover, freezing and
+    deletion, who owns content, the copyright takedown process, bans;
+  - the privacy policy, listing every service that handles data:
+    Supabase in Singapore, R2, Resend, Sentry, Expo and FCM push,
+    Google Play and RevenueCat;
+  - the guidelines, adding the rules for clips and edits;
+  - a copyright page;
+  - the signup checkbox, so it accepts the terms too.
+- **C. Age and data laws:**
+  - India's data law treats anyone under 18 as a child, who needs a
+    parent's consent. Signup's "16 or older" doesn't cover that.
+  - So decide: 18 and older, or a parental-consent flow.
+  - Sri Lanka has its PDPA (2022).
+- **D. Business and money:**
+  - a sole proprietor or a company;
+  - a tax number;
+  - an accountant;
+  - optionally, a trademark for "Chasien".
+- **E. The campaign:** permission before using the university's name or
+  logo.
+
+**Suggested first:** part A, because it can't easily be undone after
+paying.
+
+### 5. Question: does any roadmap phase cover topic 4?
+**Partly.** I searched `docs/roadmap.md` for each item.
+- **Covered, in Phase 12** (lines 1533–1552, plus the subscriptions
+  item):
+  - hosting the privacy policy, the guidelines and the deletion page at
+    `chasien.com`;
+  - re-checking the policy and terms against Play's rules;
+  - the Data safety form;
+  - the content rating;
+  - the listing's contact email;
+  - the Play Console ($25);
+  - the merchant account ("check it's available in the country you're
+    registered in");
+  - the subscription terms and purchase data in the policies.
+- **Covered, in Phase 13:** "Before the marketing campaign" (the email
+  limits, Supabase Pro, moderation).
+- **Not covered anywhere:**
+  - a personal or organisation account, and the D-U-N-S number;
+  - whose address is public;
+  - the bank account;
+  - withholding tax;
+  - *writing* the terms of service. Phase 12 only says "re-check" them,
+    and signup doesn't ask anyone to accept terms;
+  - the copyright page and takedown process;
+  - the rules for clips in the guidelines;
+  - the age decision. Phase 12 even says to keep "16 or older";
+  - India's DPDP and Sri Lanka's PDPA;
+  - registering a business, tax, an accountant;
+  - a trademark;
+  - a lawyer's review;
+  - permission to use the university's name and logo.
+- **Timing problem:** part A has to be done *before* the Play Console
+  payment. The D-U-N-S number alone can take 30 days, so it needs to
+  start well before Phase 12.
+- **Suggested:** a "Business & legal track" alongside Phases 11–12 (no
+  code), with gates:
+  - A before the $25;
+  - B and C before the closed test;
+  - E before the campaign.
+  Waiting for your OK to add it.
+
+### 6. Back to building: what the doc changes mean, and the plan
+**Effect of commit `da77441`** (the business decisions) **on the
+building work:**
+- **R2 stays before the APK.** Phase 11 is still next, and R2 (slice 6)
+  is its last big piece.
+- **Compressing and caching clips** is an APK Beta item that comes after
+  R2. Not now.
+- **Subscriptions** are built in Phase 12. Not now. But one rule applies
+  to any work before then: don't add or entrench a free way to hand over
+  Room ownership. Three such paths are named for closing:
+  - the manual transfer in `room-membership`;
+  - the owner-departure trigger;
+  - the handover in `delete_account_data`.
+- So the plan stands: the `search_path` fix first, then the keep-alive.
+
+**Getting the stack back up:**
+- Docker Desktop wasn't running. I started it; the engine was up in
+  20 s.
+- The Supabase containers restarted on their own, except
+  **edge_runtime, which had exited (255)**. Fixed with
+  `docker start supabase_edge_runtime_chasien`, as SETUP.md says. Then
+  all 8 were healthy.
+- The phone shows as `device`.
+
+**Found: the 4 functions without a fixed `search_path`.** All are
+SECURITY INVOKER PL/pgSQL:
+- `set_updated_at()`, a trigger on most tables;
+- `enforce_single_level_comment_replies()`, a trigger on comments;
+- `validate_polymorphic_content_target()`, a trigger on reports and
+  moderation actions;
+- `vote_poll(uuid, uuid)`, called by the app.
+
+Why the security re-check missed them: its rule
+(`security_invariants.js:147`) covers only SECURITY DEFINER functions.
+Every name in their bodies resolves in `public`, Postgres's built-ins or
+`auth.uid()`, so pinning `search_path = public` changes no behaviour.
+Because they're PL/pgSQL, pinning can't slow them either; only plain SQL
+functions lose the planner's inlining.
+
+**Found for the keep-alive:**
+- `gh` isn't installed.
+- The GitHub repo is **public**:
+  - Actions minutes are free;
+  - GitHub turns off scheduled workflows in a public repo after 60 days
+    without a commit, and emails you first.
+- The ping calls `rpc/text_is_allowed`, the one function open to
+  signed-out callers, so it reaches the database itself. Tried against
+  the local stack: HTTP 200, `true`.
+
+**The plan was given in chat and is waiting for your OK** (CLAUDE.md:
+plan first). **You said: go ahead with A, then B.**
+
+### 7. A: pinning `search_path` on the 4 functions
+**Done:**
+1. **Control run first.** I widened the rule in
+   `supabase/tests/security_invariants.js` from "every SECURITY DEFINER
+   function pins its search_path" to "every function". Before the
+   migration it failed, naming exactly the 4 functions.
+2. **Migration
+   `supabase/migrations/20261126090000_pin_search_path_on_invoker_functions.sql`.**
+   Four `alter function … set search_path = public`, with a header
+   explaining why.
+   - Applied locally with `supabase migration up`.
+   - Before and after: the same grants, still SECURITY INVOKER, now
+     `search_path=public`. 0 functions left unpinned.
+3. **Docs:**
+   - `architecture.md`: a new rule, "Every function pins its
+     `search_path`".
+   - `CLAUDE.md`: one sentence in the database-function rules.
+   - The decision-log entry and roadmap line come once the phone check
+     is done.
+
+**Gotcha: `npx supabase` broke the CLI again.**
+- `npx` saw a newer CLI (3.4.0) and started installing it over the
+  working 3.3.0 in the same cache folder. I stopped it partway, which
+  left a broken `supabase.exe` (105 of ~137 MB).
+- **Fixed for good:** the CLI 3.3.0 binary now lives in
+  `%LOCALAPPDATA%\Programs\supabase-cli\bin`, on the user PATH. **On this
+  laptop, type `supabase …`, not `npx supabase …`.**
+  - It's fast: no registry check on every run.
+  - Nothing overwrites it.
+  - It stays on 3.3.0, so no surprise multi-GB image pulls (gotcha #9).
+- I removed the half-written npx cache folder. The verified package is
+  kept next to the binary.
+
+**Security re-check (`node supabase/tests/run.js --live`):**
+- 535 of 537 passed, and the data counts before and after match.
+- **The 2 failures were already there, not caused by this change.**
+  Control run: with the migration undone, the same 2 fail.
+  - `account_deletion_preview answers`: the check expects tobi to own a
+    Room, and in the fresh seed he owns none.
+  - `the report … reached the app admin`: needs an app admin, and
+    `app_admins` is empty. `seed.sql` never adds one. On the old laptop
+    mara was made an app admin by hand "for the test only"
+    (decision-log 2026-11-10).
+  - So a fresh clone can't pass the full re-check. It's a test-only fix,
+    to propose after A and B.
+- **Other notes:**
+  - The CLI warns that `auth.sms.enable_signup` in `config.toml` is
+    deprecated and goes in v4.
+  - The local gateway accepts a **wrong** API key (HTTP 200). The hosted
+    one refuses it with 401. That's a local-stack quirk, not a problem.
+
+**Waiting on:** the phone check as mara.
+
+### 8. B: the keep-alive workflow (written, tested locally)
+- **`.github/workflows/keep-alive.yml`:**
+  - runs daily at 03:17 UTC, plus a manual run;
+  - `permissions: {}`;
+  - one step: `POST rpc/text_is_allowed` with the hosted URL and anon
+    key from two repository secrets (`HOSTED_SUPABASE_URL`,
+    `HOSTED_SUPABASE_ANON_KEY`). It fails if the secrets are missing or
+    the answer isn't `true`.
+- **Tested by running its exact shell commands:**
+  - Local stack: passes.
+  - No secrets: fails with a message naming them.
+  - **Hosted project with a wrong key:** 401, fails in under a second.
+  - The first version retried the 401 four times (`--retry-all-errors`).
+    Changed to `--retry --retry-connrefused`, which retries only
+    timeouts, 429, 5xx and refused connections.
+- The YAML parses (checked with the `yaml` package from
+  `mobile/node_modules`).
+- The IDE warns "Context access might be invalid" for the two secrets.
+  They don't exist in GitHub yet; that's yours to add after the push.
+- **Not yet:** the docs (hosting.md step 9, the roadmap, the
+  decision-log, SETUP.md).
+
+### 9. Business: added the Business & legal track to the roadmap
+You said to add it, after topic 4 (item 5 above).
+
+**Before editing,** `git status` showed the building work's uncommitted
+files (items 7 and 8):
+- `CLAUDE.md`, `docs/architecture.md` and
+  `supabase/tests/security_invariants.js`;
+- `keep-alive.yml`;
+- the migration `20261126090000`.
+
+`roadmap.md` and `decision-log.md` weren't touched by it, so only those
+two were edited.
+
+**`docs/roadmap.md`:**
+- **A new section, "Business & legal track — alongside Phases 11 and
+  12, no code",** between Phase 11 and the APK Beta Phase. Its parts and
+  gates:
+  - **A. Before the $25:** account type, D-U-N-S, payments country, bank
+    account, public address, withholding tax.
+  - **B. Before the closed test:** terms of service, privacy policy,
+    guidelines, copyright page, signup checkbox.
+  - **C. Before the closed test:** minimum age (16 or 18), DPDP and
+    PDPA.
+  - **D. Before the first payout:** sole proprietor or company, tax
+    number, accountant, trademark.
+  - **E. Before the campaign:** the university's permission.
+- **"Current focus" at the top** mentions the track and its part A
+  deadline.
+- **Phase 12:**
+  - "re-check the terms" points to part B;
+  - the content rating points to part C, instead of fixing "16 or
+    older";
+  - the $25 Play Console step says to do it only after part A.
+- **Phase 13:** "Before the marketing campaign" gains part E.
+
+**`docs/decision-log.md`:** a new top entry, "2026-11-26 — A business &
+legal track, alongside Phases 11 and 12". It covers why it's a separate
+track, what was checked on Play Console Help, and what's only reported
+(organisation accounts skipping the closed test).
+
+**Not committed.**
+- When the building work writes its own roadmap and decision-log
+  entries (item 8's "not yet"), they'll land next to these.
+- Commit the business edits on their own, or together with that work.
+
+### 10. The phone check, and the three problems you hit
+**What you did on the A14:** voted, replied and edited your profile.
+**The database shows all four changed functions worked:**
+- `vote_poll` wrote a new vote at 21:59; there's also an "eeee" vote in
+  the "ee" poll.
+- Comments went from 3 to 5, and replies from 1 to 2: the reply trigger
+  accepted the reply.
+- `updated_at` changed to 22:00: `set_updated_at` fired.
+
+**So A is verified on the device.**
+
+**The three problems:**
+1. **"Taking a vote back doesn't work": my test instruction was wrong,
+   not a bug.**
+   - Single-choice polls deliberately work like radio buttons
+     (`PollCard.tsx:41-44`): you can switch answers but not clear one.
+     The card even says "tap another option to change your vote".
+   - The database *can* retract. Checked in SQL as mara (rolled back):
+     a second `vote_poll` on the same answer leaves "none".
+   - Offering "take back" in the app would be a product change.
+2. **"Reply doesn't open the keyboard": a real gap.**
+   - Reply only sets which comment you're replying to. Nothing focuses
+     the text box; there's no `.focus()` anywhere in the app, and no
+     decision about it in the docs.
+   - It affects both places with Reply: the comments sheet
+     (`components/CommentsSheet.tsx`, used by the Room feed and the
+     Clips viewer) and the post page
+     (`app/c/[communityId]/post/[postId].tsx`).
+   - Your reply was saved because you then tapped the box yourself.
+   - Fix proposed in chat, waiting for your OK.
+3. **"The app won't load": the USB/adb connection dropped** (gotcha #12).
+   - `adb devices` itself hung.
+   - The recovery that worked:
+     1. kill `adb.exe`, then `adb start-server`;
+     2. at first no phone was listed, until you replugged it;
+     3. redo both `adb reverse` lines; a new adb server forgets them;
+     4. relaunch with `am start`.
+   - Metro was healthy the whole time. Home loaded with both Rooms.
+
+**Docs finished for A and B** (item 8's "not yet", apart from SETUP.md):
+- `decision-log.md`: a new top entry, "Every function pins its
+  search_path, and a keep-alive for the hosted project". It sits above
+  item 9's business entry.
+- `roadmap.md`: a "Slice 3 follow-up" line (done locally, hosted push
+  left) and a note on slice 5 (the keep-alive is written; secrets and a
+  first run left).
+- `hosting.md` step 9: how to add the two secrets and do the first run.
+
+**Uncommitted, mixed in the same two files:** the building edits (items
+7, 8 and 10) and the business track (item 9). They can go in as two
+commits.
+
+### 11. You said: fix Reply, let a second tap clear a vote, fix the test, commit and push
+**1. Reply opens the keyboard.**
+- `components/CommentsSheet.tsx` and `app/c/[communityId]/post/[postId].tsx`
+  each give their text box a `ref`. Reply now calls `focus()` right after
+  setting who you're replying to.
+
+**2. A second tap on your poll answer clears your vote**
+(`components/PollCard.tsx`).
+- Removed the early return that ignored it in single-choice polls.
+- The on-screen update now removes your answer instead of re-picking it.
+- The hint reads "tap another option to change your vote, or yours to
+  clear it".
+- The server already did this: `vote_poll` on the same option deletes the
+  vote.
+
+**3. The security re-check passes on a fresh clone**
+(`supabase/tests/phase10_slice2_suite.js`).
+- Inside its rolled-back transaction, it now makes mara an app admin
+  before tobi's report, and checks that the report's notification reached
+  **mara**.
+- `account_deletion_preview` is asked as **eve**, who owns the suite's
+  Room, and must name that Room with kwame as successor. Before, it was
+  asked as tobi, who owns nothing.
+- Still 52 checks. `app_admins` is empty again after the rollback.
+
+**Checks:**
+- **`run.js --live`: ALL PASSED, 537 of 537,** with the data counts
+  before and after equal. The first full pass on this laptop.
+- typecheck, lint and `check:compiler` (122 compiled, 0 skipped) pass.
+- I restarted the app on the A14 so it loads the new code.
+
+**Waiting on:** your phone test (poll and Reply), then the docs, the
+commits and the push.
+
+### 12. Phone test passed; committed and pushed
+**You tested on the A14:**
+1. The poll clears, comes back and switches.
+2. Reply opens the keyboard in the feed's comments sheet.
+3. Reply opens the keyboard on the post page.
+
+**The database agrees:** a new reply saved as a reply (3 replies now),
+and mara's vote is in place.
+
+**Docs:** the decision-log entry became "Every function pins its
+search_path, a keep-alive, and two fixes from the phone":
+- it now covers the test fix, Reply and the poll;
+- it moved above the business entry, since it's newer;
+- its CLI note points to SETUP.md, not to this journal.
+
+**Two commits, pushed to `main`** (`da77441..9665ee0`):
+1. **`0c63da0`, "Business & legal track"**: the business session's
+   `decision-log.md` and `roadmap.md` edits only.
+   - Both sessions' edits were in the same two files. So I built
+     "HEAD + business only" versions (the working files minus my
+     additions) and staged them with `git hash-object --path` and
+     `git update-index`. Your working files weren't touched.
+   - The staged diff had none of the building words.
+   - The working tree uses CRLF (`core.autocrlf=true`) and the repo
+     stores LF, so the script works in LF.
+2. **`9665ee0`, "Every function pins its search_path, a keep-alive, and
+   two fixes from the phone"**: the 12 building files, staged by name.
+   No keys or secrets in the diff.
+
+**After the push:**
+- GitHub lists `keep-alive` as an active workflow.
+- `mobile-ci` on `9665ee0`: **success** (`npm ci`, lint, typecheck,
+  `check:compiler`).
+
+**Left for you, on the hosted project:**
+1. **The two secrets:** in GitHub, Settings → Secrets and variables →
+   Actions:
+   - `HOSTED_SUPABASE_URL` = `https://bihcnyzempsvwhklegkl.supabase.co`
+   - `HOSTED_SUPABASE_ANON_KEY` = the legacy anon key from the Supabase
+     dashboard (Project Settings → API keys)
+
+   Then Actions → keep-alive → **Run workflow**.
+2. **The migration:** `supabase login` in a normal terminal, then I push
+   `20261126090000` (`supabase db push --remote`, which writes to
+   production, so I'll ask first) and run `supabase db advisors --remote`.
+
+### 13. The keep-alive is live
+- **You:**
+  - added both secrets, under the **Secrets** tab. You were on Variables
+    at first, but the workflow reads `secrets.*`;
+  - ran it by hand: **keep-alive #1, Success, 8 s**, on `9665ee0`.
+- **What the green run proves:** the script succeeds only when the
+  hosted database answers `true`. So both secrets are right and the
+  project is awake. It now runs daily at 03:17 UTC (8:47 AM in Sri
+  Lanka), and GitHub emails you if it fails.
+- **Docs marked done:**
+  - hosting.md step 9 (the keep-alive is done; backups aren't);
+  - the roadmap's slice 5 note;
+  - a "later the same day" note in the decision-log entry.
+
+  **Uncommitted.**
+
+**Checked before the hosted migration push:**
+- This laptop **isn't linked** yet: no `project-ref` in
+  `supabase/.temp/`, and no `supabase/.env.hosted`.
+- `.temp` holds no image pins either.
+- hosting.md warns that `link` writes the hosted project's versions into
+  `.temp` as pins. So the next local `supabase start` would pull new
+  images, several GB here.
+- **Plan:** write today's local image tags as pins first (gotcha #9), back
+  them up, link, then put them back.
+
+**You don't remember the hosted database password. It isn't needed.**
+Checked in CLI 3.3.0's own help:
+- `supabase link` takes no password; it needs only the login token
+  (`project_admin_read`).
+- `supabase db push --remote` without `--password` writes through the
+  API, using the token's `database_write` permission.
+- `RESEND_API_KEY` is only for `supabase config push`, not needed now.
+- So **`supabase/.env.hosted` isn't needed for this step**, only
+  `supabase login`.
+
+hosting.md still lists the password as required. To update once the push
+has worked this way.
+
+**For later (optional):** reset the password in the Supabase dashboard
+(Project Settings → Database → Reset database password) and save it in
+the password manager, for direct database access in an emergency.
+- The app, the Edge Functions and the keep-alive use API keys, not this
+  password.
+- Check before resetting that nothing else connects with it.
+
+### 14. Linked to the hosted project, and the push previewed
+- **You ran `supabase login`.** `supabase projects list` shows Chasien:
+  `ap-southeast-1`, **ACTIVE_HEALTHY**, Postgres 17.11.0.018.
+- **`supabase link --project-ref bihcnyzempsvwhklegkl`**, no password. It
+  wrote `project-ref`, `linked-project.json` and `pooler-url`, and, as
+  hosting.md warned, the **hosted** versions as pins:
+  - postgres 17.11.0.018
+  - gotrue v2.199.0
+  - rest v14.18
+  - storage v1.98.0
+  - plus `storage-migration`
+
+  The running local images are postgres **17.12.0.002**, gotrue
+  v2.198.0, rest v16.6 and storage v1.98.5. Postgres would even have gone
+  *down* a version.
+- **Fixed:** the four pin files now hold the local tags, and
+  `storage-migration` is removed. So the next local `supabase start`
+  downloads nothing. `.temp` is gitignored.
+- **`supabase db push --remote --dry-run`:**
+  - "Initialising login role…", so the API login works with no password;
+  - it would push **only** `20261126090000_pin_search_path_on_invoker_functions.sql`;
+  - `seeds: []`, so no test data goes to production.
+- **`supabase db advisors --remote`, before the push:** 86 findings, all
+  WARN, 0 ERROR.
+  - **4 × `function_search_path_mutable`:** exactly our 4 functions.
+  - 25 × "SECURITY DEFINER function executable by anon/authenticated".
+    **On purpose:** the functions the app calls (24) and signup's
+    `text_is_allowed` (anon).
+  - `auth_leaked_password_protection` and
+    `auth_insufficient_mfa_options`: Auth settings in the dashboard.
+    Worth a look later.
+  - **51 × `auth_rls_initplan` and 4 × `multiple_permissive_policies`:**
+    performance, not security. The policies re-run `auth.uid()` per row;
+    the usual fix is `(select auth.uid())`. A mechanical cleanup worth
+    doing before real growth. Not on the roadmap yet.
+- **Read-only query of the hosted data:** 1 account (`thenu`), 0 app
+  admins, 0 Rooms.
+- **Waiting for your OK** on two production writes: the migration push,
+  and making `thenu` an app admin.
+
+### 15. The migration is on production
+- **You chose:** push the migration. **Not** the app admin, so that's
+  left undone.
+- **`supabase db push --remote --yes`:** "Applying migration
+  20261126090000…", finished, exit 0. No seeds.
+- **Checked afterwards, on the hosted project:**
+  - The advisor went from **86 warnings to 82**. All 4
+    `function_search_path_mutable` are gone; the rest are unchanged (see
+    item 14).
+  - The four functions show `search_path=public` and are still SECURITY
+    INVOKER (read-only query).
+  - 91 migrations applied, the latest `20261126090000`.
+- **Docs, uncommitted:**
+  - roadmap: "Slice 3 follow-up" ticked;
+  - decision-log: the push, plus a note on the remaining 82 warnings,
+    with the performance cleanup marked "not scheduled";
+  - hosting.md, "The CLI": no password needed for `link` or `db push`,
+    and how to pin a laptop that has no pins yet.
+
+  Together with item 13's keep-alive notes, that's 3 doc files waiting
+  for a commit.
+- **Still open on the hosted project:**
+  - the app admin (hosting.md step 6);
+  - the rest of slice 5: running the app against the hosted backend,
+    Phase 2's auth checks there, a real domain-verification email, a
+    push notification, and backups.
+
+---
+
+## 2026-11-25 — Back to building
+
+### 1. What's next on the agenda
+Checked first:
+- **Nothing new was decided** in the business section since yesterday.
+- **The three doc edits** from the business session are still
+  uncommitted.
+- **The hosted project is awake.** Its gateway answers with "No API key
+  found", which an active project returns; a paused one answers
+  differently. Free projects pause after about a week idle, and the last
+  known use was 11-11.
+- **Metro stopped** when yesterday's Claude session ended. The local
+  stack needs starting again before testing.
+- **The `search_path` fix** for 4 SECURITY INVOKER functions is noted
+  only in the decision-log (2026-11-11, slice 3). It isn't on the
+  roadmap.
+
+**The agenda, in order (Phase 11, then onward):**
+1. **No accounts needed. I can build these now:**
+   - a migration giving the 4 SECURITY INVOKER functions a fixed
+     `search_path`, plus the security re-check;
+   - the keep-alive: a GitHub Action that pings the hosted project once a
+     day so it never pauses (slice 5, hosting.md step 9);
+   - updating `SETUP.md` with this laptop's lessons;
+   - committing the business session's three doc edits, when you say so.
+2. **Needs you at the keyboard** (`npx supabase login` in a normal
+   terminal, and `supabase/.env.hosted` from your password manager):
+   - **slice 3's last step:** make you an app admin on the hosted
+     project. That's one SQL insert, and it needs your OK because it
+     writes to production;
+   - **slice 5:**
+     - run the app against the hosted backend through
+       `.env.development.local`;
+     - Phase 2's auth checks there;
+     - one real domain-verification email and one real push;
+     - backups with `supabase db dump`, kept off this laptop.
+3. **Slice 6, Cloudflare R2:** the biggest piece of work. It needs a
+   Cloudflare account (with a card on file) and a design first.
+4. **Then the APK Beta Phase,** starting with compressing and caching
+   clips.
+
+### 2. Business: what about a subscription? (topic 8, revenue)
+You asked what I think of a subscription. Nothing is decided yet.
+
+**My take:**
+- A subscription fits Chasien better than ads. Ads want an algorithm and
+  your data, which is the opposite of the pitch.
+- **The rule:** never charge for joining, posting or chatting. A group
+  app only works if everyone in the group can take part. If one friend
+  hits a paywall, the whole group stays on WhatsApp.
+
+**Three ways to do it:**
+- **A. A plan for each person** ("Chasien Plus"): extras for the
+  person, such as longer clips, HD uploads, more uploads a day, profile
+  looks and badges. The simplest to sell through Play.
+- **B. A plan for a Room** ("Room Pro"), paid by the owner or by members
+  together: more storage, more than one email domain for a Domain
+  Verified Room, branding, moderation tools.
+- **C. Paid Rooms:** members pay to join a creator's Room, and Chasien
+  takes a cut. Paying out creators is hard (identity, tax), so it's for
+  much later.
+
+**Does it cover the costs?** At $1 a month, Google keeps 15% for
+subscriptions, so about $0.85 reaches you.
+- 1,000 users (costs ~$25–50 a month): you need 30–60 paying, 3–6% of
+  users.
+- 10,000 users (costs ~$100–160 a month): you need 120–190 paying,
+  about 1–2% of users.
+- At $2 a month, you need half as many.
+- So it can pay the bills, but not a salary at this size.
+
+**Things to know:**
+- Google Play's own billing is required for digital extras, and it
+  keeps 15% of subscriptions.
+- Selling needs a Play merchant (payments) account. Check that it's
+  available in the country you're registered in.
+- For apps that sell things, Play shows the developer's address. Check
+  this.
+- **Building it is real work:**
+  - an in-app purchase library (a new native dependency);
+  - an Edge Function that checks each purchase with Google;
+  - a table of who has which plan, written only by that function, the
+    same way roles are handled;
+  - the existing limits learning to read that table.
+- Taxes and registering a business become real once money comes in
+  (topic 4).
+
+**Suggested timing:**
+- Design it on paper now.
+- Ask testers what they'd pay for. Add it to the 5 conversations.
+- Build it after the Play launch, around the time the first Supabase Pro
+  bill arrives (about 500–1,000 active users).
+
+**Waiting for you:** who should pay (A, B or both), and roughly what
+price.
+
+### 3. Business: a subscription to start a Room, and ways for admins to earn
+Your idea: to become an admin and start your own community, you need a
+subscription. Then give those admins ways to make money in the app, such
+as running ads. You asked for suggestions.
+
+- **A note on terms:** in the code, whoever creates a Room becomes its
+  **owner**. An owner can make other people **admins** and **mods**.
+  So "pay to become an admin" really means "pay to create a Room".
+- **My concern with charging to create a Room:**
+  - New Rooms are how Chasien grows, because each owner brings their
+    group.
+  - WhatsApp, Telegram and Discord let anyone create a group for free.
+  - Student clubs and fan groups have little money.
+  - It would also block our own launch plan: the anime group and the
+    university club both need Rooms on day one.
+- **Suggested instead: "free to start, pay to grow and earn".**
+  - Creating a Room is free, with limits.
+  - Room Pro (the subscription) unlocks the earning tools and bigger
+    limits.
+  - Admins who earn can afford to pay. Hobby groups pay nothing.
+- **Ad networks (like AdMob) for admins: not recommended.**
+  - Ads earn very little per view in Sri Lanka and India. A small Room
+    would likely make a few dollars a month at most.
+  - An ad SDK collects device IDs. That changes the privacy story and
+    Play's Data safety form, and needs a consent pop-up.
+  - There are rules about ads shown to people under 18.
+  - Scam ads hurt trust.
+  - Paying ad money out to admins is the hard part.
+- **Better ways for admins to earn, using pieces that already exist:**
+  1. **Sponsored posts.** The admin sells a post to a local shop and
+     marks it "Sponsored". The money goes straight between them, so
+     Chasien handles no payments. It's not targeted, so it fits "no
+     algorithm".
+  2. **Ticketed events.** Events already exist. Real-world event
+     tickets don't have to use Google Play billing, so there's no 15% to
+     Google. A local payment provider could be used, and Chasien takes a
+     small fee.
+  3. **Paid sub-groups.** Sub-groups already exist. Members pay monthly
+     for a "supporters" space. That goes through Play billing (15%), and
+     Chasien has to pay admins out.
+  4. **A shop link** on the Room page. Almost no work.
+- **The hard part of 2 and 3 is paying out admins** in Sri Lanka and
+  India: identity checks, tax, and a payment provider that pays out
+  there. Check which ones do.
+- **Suggested order:**
+  1. At launch: free Rooms, sponsored posts and a shop link. No payment
+     code.
+  2. Then Room Pro through Play billing.
+  3. Then tickets and paid sub-groups, once there's demand and a payout
+     partner.
+
+**Waiting for you:**
+- Should creating a Room be free with limits, or paid?
+- Which ways of earning matter to you?
+
+### 4. Decided: only subscribers can create Rooms (because of the marketing campaign)
+**Your decision:** a marketing campaign will bring in many people, so
+only people with a subscription can create Rooms. Joining, posting and
+chatting stay free.
+
+**How Room creation works today:**
+- `createRoom()` (`mobile/src/lib/rooms.ts`, line 169) inserts straight
+  into `rooms`.
+- The only check is the database rule "any authenticated user can
+  create a room they own"
+  (`supabase/migrations/20260813051235_row_level_security.sql`,
+  line 118), plus a limit of 5 Rooms a day.
+- So the subscription check belongs in that rule, on the server. Hiding
+  a button in the app is not enough.
+
+**Plan, waiting for your OK:**
+1. **Google Play Console** (no code):
+   - a merchant account;
+   - a "Creator" subscription with local prices;
+   - license testers.
+2. **Database** (a new migration):
+   - A `subscriptions` table, one row per person, saying whether they
+     can create Rooms, until when, and where that came from: Play, or
+     given free by an admin. The app can read only its own row, and
+     write nothing.
+   - A helper that answers only about the signed-in person, the same
+     way the membership helpers work.
+   - The rule for creating a Room is replaced, so it also needs an
+     active subscription.
+   - Checks added to `security_invariants.js`.
+3. **An Edge Function** that updates the table when Google reports a
+   purchase, a renewal or a cancellation.
+   - **Either RevenueCat:** faster to build, free at small scale, then a
+     share of revenue. A third party sees purchase data. Flagged per
+     CLAUDE.md.
+   - **Or Google directly:** $0 forever, more code.
+4. **The app:**
+   - `lib/subscriptions.ts`;
+   - a paywall screen that shows the price, the renewal terms and how to
+     cancel;
+   - `create-community.tsx` shows the paywall to people without a
+     subscription;
+   - "Manage subscription" in settings, which opens Play;
+   - "Restore purchases".
+5. **Testing:**
+   - Google Play billing only works in a build installed from Play
+     (the internal testing track), not in the sideloaded APK.
+   - So this gets built and tested during Phase 12, before the
+     production release.
+6. **Docs:**
+   - decision-log;
+   - roadmap: a new phase before the campaign;
+   - architecture: the new table, the function, and RevenueCat if
+     chosen;
+   - store-compliance: the rules for subscriptions;
+   - the privacy policy and Data safety form: purchase history.
+
+**The order:** Phase 11 → APK (anime group) → Phase 12, with
+subscriptions built on the internal track → the production release
+with subscriptions → **then** the campaign.
+
+**Decisions still needed:**
+1. What happens to a Room when its owner stops paying?
+2. How many Rooms does one subscription allow?
+3. The price, and whether there's a free trial.
+4. Should the founding Rooms (yours, the anime group's, the university
+   club's) be free?
+5. RevenueCat, or Google directly?
+
+**Before the campaign, also:**
+- raise the email limits (30 an hour; Resend's 100 a day);
+- expect to need Supabase Pro;
+- have a moderation plan for the flood of new people.
+
+### 5. Your answers on subscriptions, written into the project docs
+**You decided:**
+1. When an owner stops paying, ownership goes to the next person in line.
+2. Three plans:
+   - Pro: up to 5 Rooms
+   - Plus: up to 20
+   - Ultimate: no limit
+3. No free trial.
+4. No exceptions. Nobody gets Rooms for free.
+5. You asked what I'd pick for billing: **RevenueCat**.
+
+**Found:** your rule 1 already exists in the code.
+- `room_successor()` (`supabase/migrations/20260922120000_account_deletion.sql`,
+  line 25) picks the next owner: the first admin, then a mod, then a
+  member, with the longest-standing first.
+- It runs when an owner leaves or deletes their account. We reuse it.
+- In account deletion, a Room with nobody left is deleted.
+
+**Written into the project docs (not committed):**
+- `docs/decision-log.md`: a new top entry dated 2026-11-25, with the
+  decision, why, what was considered, how it's enforced, the RevenueCat
+  recommendation, and the edge cases still to confirm.
+- `docs/roadmap.md`:
+  - Phase 12 has a new subscriptions item with 8 sub-steps. It's built
+    during the closed test, before the production build.
+  - Phase 12's exit condition now includes "subscriptions working".
+  - Phase 13 has a new "Before the marketing campaign" item: the email
+    limits, Supabase Pro and moderation.
+
+**Still open:**
+- the prices of the three plans;
+- the names (my suggestion: Plus 5, Pro 20, Ultimate);
+- your OK on RevenueCat;
+- the 5 proposed edge cases in the decision-log entry.
+
+### 6. You closed the loophole: owning a Room needs a plan too
+**You said:**
+- **The loophole:** someone pays once, creates the Rooms, cancels, and
+  leaves the admins owning them for free.
+- **Cancelling or downgrading starts a deadline.**
+  - The app asks the owner to offer the Room to a member.
+  - That member gets a request. They must pay to accept, or they can
+    turn it down.
+  - The owner can also send a message to the whole Room: anyone who
+    pays can take over.
+  - If nobody pays, the Room expires.
+
+**Found: three places in today's code that would reopen the
+loophole,** because each hands over ownership without a plan:
+1. Manual transfer: the `role` action in
+   `supabase/functions/room-membership/index.ts` (around line 318). The
+   old owner becomes a member.
+2. The owner leaving: the trigger `promote_next_owner_on_owner_departure`
+   (`supabase/migrations/20260905140500_owner_succession.sql`) promotes
+   the next person at once.
+3. Account deletion: `delete_account_data` hands the Rooms to
+   `room_successor()`.
+
+All three have to change.
+
+**Written into the project docs (not committed):**
+- `docs/decision-log.md`: a new top entry, "2026-11-25 (later) — Owning
+  a Room needs a plan too". It replaces the first "proposed" point of
+  the earlier entry.
+- `docs/roadmap.md`: Phase 12's "When a plan ends" sub-step is replaced
+  by the handover window. That covers the Room status and deadline,
+  offers, the three doors, a daily job, frozen Rooms refusing writes,
+  the screens, and the testing Rooms getting the window at release. Its
+  checks now cover the handover and the three doors.
+
+**Consequence:** this is noticeably more work than only gating who can
+create a Room. The campaign waits for it.
+
+**Still open:**
+- what "expires" means (suggested: frozen, members can read, anyone who
+  pays can revive it, deleted after 30 days);
+- how long the window is (suggested: 14 days after the plan ends);
+- the prices and the names;
+- your OK on RevenueCat.
+
+### 7. Settled: frozen Rooms, 14 days, the names, pricing in USD
+**You decided:**
+1. A Room that nobody takes over gets **frozen**.
+2. The window is **14 days**.
+3. You asked whether to keep prices in USD.
+4. The names are **Plus (5 Rooms), Pro (20), Ultimate (no limit)**.
+5. You asked whether RevenueCat costs anything to use.
+
+**USD (checked on Google's Play Console help pages):**
+- You set one price, in a currency you pick (USD is fine).
+- Google converts it for each country, adds tax where it applies, and
+  rounds it to a local-looking number.
+- Buyers always pay in their own currency.
+- You can change any single country by hand. Do that for Sri Lanka and
+  India, because a converted USD price can feel expensive there.
+- USD also matches the bills: Supabase, R2 and RevenueCat all charge in
+  USD.
+
+**RevenueCat (checked in third-party summaries, not RevenueCat's own
+page):**
+- Free, with every feature, while revenue is at or under $2,500 a month,
+  counted before Google's cut.
+- Above that, 1%. Sources disagree on whether it's 1% of everything or
+  only of the part above $2,500.
+- At $2,500 a month that's about 500 paying owners at $5. So it's free
+  for a long time.
+
+**Docs updated (not committed):**
+- `docs/decision-log.md`:
+  - the later entry gains "Settled the same day": frozen, and 14 days.
+    Whether a frozen Room is ever deleted is still open;
+  - the first entry gains the names, how pricing works, and the checked
+    RevenueCat cost.
+- `docs/roadmap.md`: the Play Console step has the names and USD
+  pricing; the daily job freezes at 14 days; "Still open" became
+  "Settled".
+
+**Still open:**
+- the amounts for each plan;
+- whether frozen Rooms are ever deleted;
+- your final OK on RevenueCat.
+
+---
+
+## 2026-11-24 — Getting to know the project, and setting up this laptop
+
+### 1. Read through the whole project
+The repo is a fresh clone at `c:\chasien-code\Chasien` on a new laptop.
+Read all the docs and followed the main code paths.
+
+- **What Chasien is:** Telegram + Instagram built around **Rooms**. Each
+  Room has a feed, stories that last 24 hours, and a group chat. There's
+  no algorithm. The rule that matters most: what you see is decided by
+  your membership and role in each Room, and the **database** enforces it.
+- **The parts:**
+  - `mobile/` is the phone app (Expo / React Native, TypeScript, ~27k lines).
+  - `supabase/` is the backend: Postgres, Auth, Storage, Realtime, 9 Edge
+    Functions and 90 migrations.
+  - `app_reference/` is a throwaway web mockup, for looks only.
+  - `docs/` is a very detailed project journal.
+- **How a tap becomes data:**
+  1. A screen in `mobile/src/app/` calls a plain function in `mobile/src/lib/`.
+  2. That function does one of three things:
+     - reads a table directly (RLS filters the rows);
+     - calls a locked-down SQL function (`create_post`, `start_dm`, …);
+     - calls an Edge Function (`room-membership` for joining, invites and roles).
+  3. Database triggers then create notifications, which become push
+     notifications through Edge Functions.
+- **Where the project stands:** Phase 11 (production backend and real email).
+  - Done: the hosted Supabase project (Singapore) and real email through Resend.
+  - Left: make the owner an app admin on the hosted project (hosting.md
+    step 6), slice 5 (run the app against hosted, keep-alive, backups) and
+    slice 6 (Cloudflare R2).
+  - After that: a private APK for testers, then Google Play.
+- **Reading order** (given in chat):
+  1. `README.md`, `CLAUDE.md`, `docs/architecture.md`, the top of
+     `docs/roadmap.md` and its Phase 11 section, `SETUP.md`.
+  2. In the app: `_layout.tsx`, `lib/supabase.ts`, `lib/auth-context.tsx`,
+     `app/index.tsx` (the template every screen follows), `lib/rooms.ts`,
+     then the Room feed and `lib/posts.ts`.
+  3. In the backend: the first schema migrations, the RLS migration, the
+     `room-membership` function, the "closed by default" migrations and
+     `supabase/tests/README.md`.
+- **Noticed:** the docs' paths (`C:\Users\conta\Desktop\work\chasien`)
+  and the Galaxy A14 mentions are from the old laptop.
+
+### 2. Question: what are the 9 Edge Functions and 90 migrations?
+- **Edge Functions** are used only where SQL can't do the job: calling
+  Storage, Auth's admin API, email or push, or writing a table the app may
+  not touch.
+  - Called by the app: `room-membership`, `request-room-verification`,
+    `moderate`, `delete-account`.
+  - Opened from an email link: `verify-room-email`, the only public one.
+  - Fired by the database: `notify-new-message`, `notify-activity`.
+  - Run on a timer: `cleanup-expired-stories` (hourly) and
+    `cleanup-unused-media` (daily).
+- **Migrations** are git commits for the database. A migration that has
+  run is never edited, so every change is a new file, and all 90 replayed
+  in order rebuild the database.
+  - By period: Phase 1 foundation (9), Rooms and posts (5), chat (8),
+    stories and notifications (8), features such as sub-groups, friends
+    and domain-verified Rooms (23), the post composer (17), trust & safety
+    (9), hardening (10), and the Vault fix (1).
+  - 90 is normal. To see a table's current shape, search all migrations
+    for it, not just the first.
+
+### 3. Setting up this laptop to run the app (in progress)
+**What the laptop has:**
+- 16 GB RAM, ~396 GB free on C:, an i7-8665U, and virtualization is on.
+- This laptop's Windows account is an administrator behind UAC, so
+  installs only need a **Yes** on the prompt.
+- Before setup:
+  - Node **26.13.1**: the project and CI use **24**.
+  - npm **11.20.0**: SETUP.md wants **11.21+**, because an older npm
+    writes a `package-lock.json` that CI rejects.
+  - Missing: WSL, Docker, Java, the Android SDK and adb.
+
+**Decisions:**
+- Run the app on an **Android phone over USB** (the documented way).
+- Approve the admin prompts as they come.
+- **Skip Android Studio.** The connection here is slow, so we install only
+  JDK 21 (Temurin) and Google's command-line Android SDK into the user
+  folder. No admin is needed. Android Studio can be added later for its
+  tools.
+
+**Steps:**
+- [x] **WSL2** installed (`wsl --install --no-distribution`, elevated,
+      exit code 0). It needs a **Windows restart** to finish.
+- [x] **npm packages** (`npm ci` in `mobile/`):
+  - The first try failed with `ECONNRESET`. It wasn't a proxy (none is
+    set, and the npm registry answers). The connection is just slow:
+    single packages took 2–7 minutes and one was cut off.
+  - The second try worked: 894 packages in 4 minutes. It used 6 parallel
+    downloads, longer timeouts and more retries:
+    `npm ci --maxsockets=6 --fetch-retries=6 --fetch-retry-maxtimeout=180000 --fetch-timeout=900000`.
+  - npm 11.20 skipped two install scripts by default (`@sentry/cli`,
+    `unrs-resolver`). Nothing needs them so far.
+- [x] **CI's three checks pass on Node 26:** typecheck, lint, and the
+      React Compiler check (122 components, 0 skipped). So Node 26 works
+      here, and there's no need to install 24 yet.
+- [x] **Found the Android versions the build needs.** They come from React
+      Native 0.86's version catalog
+      (`node_modules/react-native/gradle/libs.versions.toml`):
+      compileSdk/targetSdk **36**, minSdk 24, build-tools **36.0.0**, NDK
+      **27.1.12297006**, AGP 8.12.0, Kotlin 2.1.20.
+- [x] **Docker Desktop**: you installed it yourself.
+  - `winget install Docker.DockerDesktop` (version 4.100.1) had stalled.
+    Its download file sat at 0 MB from 5:48 PM to 6:17 PM, so I stopped
+    it. winget's downloader doesn't cope with this connection; `curl` with
+    resume does.
+  - Windows restarted at 6:51 PM. After that, WSL2 runs with the
+    `docker-desktop` distro, Docker engine 29.9.3, 8 CPUs, ~7.7 GB memory.
+    `docker ps` answers.
+  - **Installed per user,** in `%LOCALAPPDATA%\Programs\DockerDesktop`,
+    not `C:\Program Files\Docker`. Its `resources\bin` is on the **user**
+    PATH. A terminal opened before the install can't find `docker`; open a
+    new one.
+- [x] **JDK 21** (Temurin 21.0.13.1+2) is in
+      `%LOCALAPPDATA%\Programs\Temurin\jdk-21.0.13.1+2`. Its checksum
+      matched.
+- [x] **Android command-line tools** 23.0 are in
+      `%LOCALAPPDATA%\Android\Sdk\cmdline-tools\latest`. Checksum matched.
+  - Unpacking with PowerShell's `Expand-Archive` failed at first: the
+    temporary folder's path was so long that files inside the archive went
+    past Windows' 260-character limit.
+  - Fixed by unpacking with Windows' built-in `tar.exe` straight into the
+    SDK folder.
+- [x] **User environment variables** are set (they apply in new terminals):
+  - `ANDROID_HOME` = `%LOCALAPPDATA%\Android\Sdk`
+  - `JAVA_HOME` = the JDK 21 folder. SETUP.md sets this per session to
+    Android Studio's JDK, which this laptop doesn't have.
+  - `PATH` gains the SDK's `platform-tools` (adb) and the JDK's `bin`.
+- [x] **adb** (`platform-tools` 37.0.3) installed through `sdkmanager`.
+      This accepted Google's SDK licences, the same ones Android Studio's
+      setup shows.
+- [ ] **The other Android SDK packages:**
+  - **Gotcha:** command-line tools 23 deprecated `sdkmanager`. It now hands
+    off to a new **Android CLI** (`cmdline-tools\latest\bin\android.exe`),
+    which:
+    - names packages with `/` instead of `;`;
+    - quietly skipped `platforms;android-36` and `build-tools;36.0.0`;
+    - answered "Package ndk not found" for `ndk;27.1.12297006`.
+
+    The new form is
+    `android --sdk=<sdk> sdk install ndk/27.1.12297006`. To see what's
+    available: `android sdk list --all --all-versions "ndk*"`.
+  - ✅ Installed with the new CLI: `platforms/android-36`,
+    `build-tools/36.0.0` and `cmake/3.22.1` (Android Gradle Plugin 8.12's
+    default; nothing in the project pins a CMake version).
+  - ❌ `ndk/27.1.12297006` failed: "Failed to download package archive …:
+    closed". The connection dropped mid-download, and the CLI can't resume.
+  - [ ] **NDK, by hand.** Download `android-ndk-r27b-windows.zip` (745 MB)
+        with `curl -C -` so it resumes. Check its SHA-1 against Google's
+        `repository2-3.xml`. Unpack with `tar` to
+        `%LOCALAPPDATA%\Android\Sdk\ndk\27.1.12297006`; the build finds an
+        NDK by that folder's `source.properties`.
+    - The first run died at 4.2 MB ("server closed abruptly"), and my
+      script's retry loop never ran. PowerShell treats a native program's
+      error output as a fatal error when `$ErrorActionPreference = 'Stop'`.
+      Fixed by sending curl's messages to a log file (`--stderr`). The loop
+      now also restarts a transfer stuck under 1 KB/s for 60 seconds.
+    - Measured speed: **~49 KB/s**, about 4 hours for the NDK. Earlier
+      downloads were several times faster, so the line may have been
+      shared (Docker downloading at the same time).
+    - The script and partial file now live in
+      **`%LOCALAPPDATA%\Android\downloads\`** (`get-ndk.ps1`,
+      `ndk-r27b.zip`), not a temp folder, so a Windows restart loses
+      nothing. To resume after a restart, run
+      `& "$env:LOCALAPPDATA\Android\downloads\get-ndk.ps1"`.
+    - It reached 136.7 MB before the restart (faster by then, ~170 KB/s)
+      and resumed from there afterwards.
+    - ✅ **Done.** One more drop at 620.5 MB, then resumed. 745.3 MB, the
+      checksum matched, and it unpacked to `Sdk\ndk\27.1.12297006`
+      (`Pkg.Revision = 27.1.12297006`, r27b). The Android toolchain is now
+      complete. The 745 MB zip in `%LOCALAPPDATA%\Android\downloads` can be
+      deleted once the first build works.
+- [ ] **Local Supabase backend.** The first start downloads several GB of
+      images. On this connection, start only what the app uses:
+      ```powershell
+      npx supabase start -x vector,logflare,imgproxy,studio,postgres-meta
+      ```
+  - Skipped: Studio and postgres-meta (the database browser, can be added
+    later), logflare and vector (logs), and imgproxy (image resizing,
+    which the app never uses).
+  - Kept: Postgres, Auth (gotrue), REST (postgrest), Realtime, Storage,
+    the gateway (kong), Edge Functions (edge-runtime) and Mailpit (sign-up
+    codes).
+  - **Gotcha: `npx supabase` failed with "No matching Supabase CLI binary
+    package found for win32-x64".**
+    - CLI 3.3.0 (the docs used 3.1.0) is a small Node wrapper. The real
+      program ships as a separate optional package per platform:
+      `@supabase/cli-windows-x64`, about 144 MB unpacked.
+    - npm quietly skips an optional package whose download fails. On this
+      connection it was cut off, so the npx cache got the wrapper and no
+      program.
+    - Fix: download the package with resumable `curl`, check its SHA-1
+      (`c7e57a54…`) against the npm registry, and unpack it into the npx
+      cache at
+      `%LOCALAPPDATA%\npm-cache\_npx\aa8e5c70f9d8d161\node_modules\@supabase\cli-windows-x64`.
+    - If the npx cache is ever cleared, this can happen again. Rerun
+      `npx supabase --version` and look for the same error.
+    - ✅ Done: 63.9 MB package, one dropped connection resumed, checksum
+      matched. `npx supabase --version` prints `3.3.0`.
+  - ✅ **Backend up** (about 9:55 PM). The image pulls took roughly an hour
+    at ~200 KB/s; Postgres was the last and largest. Then all 90
+    migrations applied cleanly and `seed.sql` loaded.
+    - 8 containers running: db, auth, rest, realtime, storage, kong,
+      edge_runtime, inbucket (Mailpit).
+    - Seed data: 7 accounts, 3 Rooms. mara owns Grit Club and is a member
+      of Ilford Nights.
+    - The Vault secrets `edge_functions_url` / `edge_functions_key` are set
+      (gotcha #16).
+    - edge_runtime is mounted from this laptop's
+      `c:\chasien-code\Chasien\supabase\functions` (gotcha #10).
+- [x] **`mobile/.env.local`** created (gitignored by `.env*.local`). It
+      holds `http://localhost:54321` and the local stack's standard demo
+      anon key, which only works locally.
+- [x] **Checked over the API:**
+  - mara logs in.
+  - The rooms query returns only what RLS lets her see (sourdough-sunday,
+    grit-club, ilford-nights).
+  - The `room-membership` Edge Function runs: it answers "Unknown action."
+    to a bad action, not 503.
+- [x] **Metro running:** `npx expo start --dev-client --port 8081` from
+      `mobile/`. It loads `.env.local`; the first web bundle is 13 MB and
+      built in 32 s with no errors.
+  - Expo notes an update is available (57.0.18 → 57.0.34, plus 26 other
+    packages). Not acted on: upgrades are a decision for later.
+- [x] **The app works in a browser.**
+  - The project's Playwright, driving the installed Microsoft Edge (no
+    browser download), opened `http://localhost:8081` at phone size and
+    logged in as mara.
+  - Home showed **Grit Club** (Tobi Andersen's latest post, 4 unread) and
+    **Ilford Nights** ("No posts yet"), with the bell showing 4.
+  - No page errors.
+
+**How to start it on this laptop, every day:**
+1. Start **Docker Desktop** and wait for "Engine running".
+2. In a new terminal, from `c:\chasien-code\Chasien`:
+   ```powershell
+   npx supabase start -x vector,logflare,imgproxy,studio,postgres-meta
+   ```
+3. From `c:\chasien-code\Chasien\mobile`:
+   ```powershell
+   npx expo start --dev-client --port 8081
+   ```
+4. Open **http://localhost:8081** and log in as `mara@example.com` /
+   `password123`. Other test accounts are in `docs/running-locally.md`.
+   Sign-up emails arrive at **http://localhost:54324** (Mailpit).
+5. To stop: Ctrl+C in Metro, then `npx supabase stop`, which keeps the
+   data.
+
+- [x] **The phone** is the same **Galaxy A14** (SM-A145F) the project
+      was always tested on: Android 15 (API 35), arm64-v8a, 79 GB free.
+  - The first `adb devices` said **unauthorized**. You accepted "Allow USB
+    debugging?" with "Always allow from this computer", and then it said
+    `device`.
+- [x] **No native build was needed.**
+  - The Chasien dev client was already installed, last updated 2026-11-09
+    21:53.
+  - The last commit that changed native packages was `d58f510` (Phase 10
+    slice 8, committed 22:27 that night). It added `@sentry/react-native`
+    and `expo-network`, and its message says they "share this dev-client
+    rebuild". So that build was made for that commit.
+  - Nothing native has changed since. The dev client contains only the
+    native part; the app's code comes from Metro.
+- [x] **Tunnels and launch:**
+  ```powershell
+  adb reverse tcp:8081 tcp:8081
+  adb reverse tcp:54321 tcp:54321
+  adb shell am force-stop com.thenujacode.chasien
+  adb shell am start -a android.intent.action.VIEW -d "exp+chasien://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+  ```
+  - Metro built the Android bundle (2,567 modules) in 44 s. The login
+    screen appeared in Dark mode with no errors in the phone's log.
+  - The phone's stored session (from signing up against the hosted
+    project on 11-11) was gone, so the login screen showed.
+- [x] **Logged in on the phone as mara.** Home shows Grit Club and Ilford
+      Nights. The full path works: phone → USB tunnel → Metro and the
+      local Supabase on this laptop. **The laptop setup is done.**
+
+**For later, when a native rebuild is needed** (a new native package, an
+`app.json` change, or an Expo SDK upgrade):
+- The dev client on the phone was signed with the **old laptop's** debug
+  key. A build from this laptop is signed with a different key, so
+  Android refuses to install it over the old one
+  (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
+- Uninstall Chasien from the phone first; that only clears its local
+  data. Then run `npx expo run:android` from `mobile/`.
+- The JDK, SDK and NDK installed today are what that build needs. Gradle
+  will still download several hundred MB on its first run.
+
+**Phone, every day** (after Docker, Supabase and Metro from the list
+above): plug in, run the two `adb reverse` lines (again after every
+replug), then the `am start` line.
+
+**Optional:** add Studio (the database browser) with a plain
+`npx supabase start`, which pulls only the images still missing.
+
+**Open points:**
+- Node: staying on 26, since CI's checks pass on it. Switch to 24 (what CI
+  uses) only if the native build or Metro has trouble.
+- Before adding any dependency, upgrade npm to 11.21 or newer.
+- This is a company-domain laptop. Docker Desktop is free for personal use
+  and small businesses, but a large company's machines may need a paid
+  Docker licence.
+
+### 4. Switching to the business side: what to cover, and in what order
+You asked where to start on the business side and which topics we need.
+
+**What the docs already decide:**
+- Zero budget, solo, everything on free tiers (`docs/architecture.md`).
+- The known costs: Play $25 once, the `chasien.com` renewal, Supabase Pro
+  $25 a month at the first free ceiling, and Apple's $99 a year, which is
+  set aside.
+- The release path: a private APK, then Play's closed test, which needs
+  12 testers for 14 days (decision-log, 2026-10-08).
+- The testers will be in Sri Lanka and India.
+- Trust & safety (report, block, moderation) is built (Phase 9).
+
+**What's missing:**
+- No revenue plan. The docs name the first Supabase Pro bill as the
+  deadline for one.
+- No written answer to "who is Chasien for".
+
+**Topics, in the order I proposed (not yet confirmed):**
+- **A. Now, before the private APK:**
+  1. Who it's for, and the first community. **Start here.**
+  2. What you want from Chasien: a hobby, side income or a company.
+  3. The tester plan: who the 12 are.
+- **B. Before Google Play (Phase 12):**
+  4. Legal: policies, minimum age, the kind of Play account.
+  5. Moderation as a daily job.
+  6. Launch and the store listing.
+- **C. Before the first monthly bill:**
+  7. Costs at 100, 1,000 and 10,000 users.
+  8. The revenue model.
+  9. Funding, only if topic 2 says "company".
+
+**How we'll run it:** one topic at a time. Decisions go into
+`Chasien/docs/decision-log.md`, the way the 2026-10-08 cost session
+did, and every session gets an entry here.
+
+**Topic 1 — your first answers:**
+- **Who it's for:** people who want social media to feel like a
+  community. Universities, plus movie, game, anime and car communities.
+- **What they use now:** Telegram, Instagram and WhatsApp. Everything is
+  mixed together there. In Chasien they'd join a small community and see
+  only its content, such as content just for one university.
+- **Domain verified?** You asked what it is (explained below).
+- **Market:** not sure yet.
+
+**Domain Verified Rooms, explained:**
+- It's one of the four "Who can join" choices when you create a Room:
+  - Public
+  - Private → Request to join
+  - Private → Invite only
+  - Private → Domain Verified
+- The owner sets an email domain, such as a university's. To join, a
+  person types an address at that domain, gets an emailed link, and
+  tapping the link makes them a member. So only people with a real
+  address there can get in.
+- Where it lives:
+  - the choices: `mobile/src/lib/roomVisibility.ts`
+  - the join screen: `mobile/src/app/c/[communityId]/verify-email.tsx`
+  - sending the email: `supabase/functions/request-room-verification`
+  - the link: `supabase/functions/verify-room-email`
+- **Found:** the domain has to match exactly. A Room set to
+  `example.ac.lk` refuses `name@stu.example.ac.lk`
+  (`request-room-verification/index.ts`, line 111). Many universities
+  give students a different domain or subdomain than staff, and one
+  Room takes only one domain. Not changed. It's a product question for
+  later.
+
+**My suggestion:** start with one university, not fan communities.
+- The verification feature already exists for it.
+- A campus has many people in one place who already need to talk.
+- You can reach a campus in person.
+- One university club can supply Play's 12 testers.
+- Fan communities can come second. Fan communities that already live on
+  Discord and Reddit are harder to win.
+
+**Your answers:**
+1. Yes, there's a university you can start with, and some fan groups.
+2. You're in an anime group.
+
+**Proposed plan for the first communities (waiting for your OK):**
+- **The private APK goes to your anime group.**
+  - They know you and will forgive bugs.
+  - They'll tell you the truth.
+  - They post images and clips every day, which tests the media side
+    properly.
+- **Play's closed test and the launch happen at the university.**
+  - It has enough people for 12 testers over 14 days.
+  - Domain Verified Rooms show off what makes Chasien different.
+  - Most students are over 18.
+- **Other fan groups come later**, after the university.
+
+**Parked for later topics:**
+- **Topic 4 (legal):**
+  - Anime screenshots and clips are copyrighted.
+  - The report menu has no "copyright" reason. The only reasons are spam,
+    harassment, hate, sexual, violence, self_harm, illegal and other
+    (`supabase/migrations/20260921120100_reports.sql`).
+  - So we need a plan for takedown requests.
+- **Topic 5 (moderation):** fan art can be 18+.
+- **Topic 7 (costs):** clip-heavy groups use a lot of bandwidth. The
+  move to Cloudflare R2 (slice 6) has to be done before they join. It's
+  already planned for Phase 11, before the APK.
+- **Domain check:** look at your own university email.
+  - Students on a different domain than staff is fine for a
+    students-only Room.
+  - The exact-match limit matters only if one Room should hold both
+    students and staff.
+
+**Question: is it a problem if people post anime clips and edits?**
+- **Short answer:** it's normal on every social app, and the risk is
+  manageable.
+  - The clips do belong to the studios.
+  - In most places a platform isn't held responsible for what users
+    upload, as long as it takes things down when the owner complains.
+  - The real risk is ignoring a complaint.
+  - Not legal advice. The Sri Lanka and India rules get checked in
+    topic 4.
+- **Already helps (in the code):**
+  - Clips are at most 60 seconds (`mobile/src/constants/limits.ts`,
+    line 44).
+  - Files are at most 25 MB
+    (`supabase/migrations/20261002140200_upload_limits.sql`).
+  - Each person gets 50 uploads a day.
+  - So nobody can post full episodes, which means Chasien can't become
+    a piracy site.
+  - Moderators can already remove posts (Phase 9).
+- **Missing, to add before the public launch:**
+  1. A way for owners to complain: a contact email and a short copyright
+     page on `chasien.com`.
+  2. A line in the community guidelines: clips, edits and fan art are
+     fine. Full episodes and links to pirate sites are not.
+  3. A process: remove quickly, tell the uploader, and ban people who
+     keep doing it.
+  4. Maybe a "copyright" reason in the report menu.
+- **Google Play:**
+  - Never use anime art in the store listing screenshots or ads. That's
+    the most common way small apps get rejected for copyright.
+  - Don't market Chasien as a place to watch anime.
+
+**Question: what will it all cost? (topic 7, moved forward)**
+
+These are rough estimates. The free-tier and Supabase Pro numbers come
+from the docs (checked 2026-10-08). The overage prices for 10,000 users
+are my estimates; check them before relying on them.
+
+**What I assumed for each user, each month:**
+- They view about 20 photos or clips a day. At Phase 10's 1.4 MB
+  average, that's about 0.8 GB of bandwidth.
+- They upload about 10 files (14 MB). Stories are deleted after 24
+  hours, so they don't pile up.
+- They send about 20 chat messages a day. Each message calls
+  `notify-new-message` once.
+- 10 to 20% of users are online at the same time at the busiest hour.
+
+| Users a month | ~20 (anime group) | ~100 | ~1,000 | ~10,000 |
+|---|---|---|---|---|
+| Bandwidth | ~16 GB | ~80 GB | ~800 GB | ~8 TB |
+| Supabase | free | free | Pro $25 | Pro $25 + extras ≈ $45–110 |
+| R2 (files) | free | free | ~$2–3 | ~$25 |
+| Email (Resend) | free | free | free, $20 at launch | $20 |
+| **Monthly total** | **$0** | **$0** | **~$25–50** | **~$100–160** |
+
+**Fixed costs:**
+- Google Play: $25 once, at the closed test.
+- `chasien.com` renewal: about $15–20 a year (check Namecheap).
+- Apple: $99 a year, only if iOS is ever picked up.
+
+**Findings:**
+- **R2 is the biggest cost decision.**
+  - Even the anime group alone would use about three times the free
+    5 GB of bandwidth on Supabase Storage.
+  - At 10,000 users, staying on Supabase Storage would cost roughly
+    $700 a month more.
+  - So slice 6 (the move to R2) has to be done before the APK goes out.
+  - Cloudflare wants a payment card on file to switch R2 on, even when
+    you stay on the free plan.
+- **Why 1,000 users needs Supabase Pro:**
+  - The chat fills the 500 MB database in about two months.
+  - The busiest hour reaches the 200 live-connection limit.
+  - About 600,000 push calls a month is more than the free 500,000.
+- **Two launch-day traps:**
+  - The hosted project sends at most 30 sign-up emails an hour
+    (`supabase/config.toml`, line 485). If 300 students sign up at an
+    event, the last ones wait about 10 hours for their code. Raising the
+    limit is free.
+  - Resend's free plan stops at 100 emails a day. Pay $20 for Resend Pro
+    in the launch month.
+- **Not counted:**
+  - legal templates or a lawyer
+  - registering a business
+  - posters for the university launch
+  - your time
+
+**Question: do we need to switch from Supabase to R2?**
+- **Not a full switch.** These stay on Supabase:
+  - the database
+  - login
+  - live chat (Realtime)
+  - Edge Functions
+  - push notifications
+- **Only the files move:** photos, clips, voice notes and profile
+  pictures.
+- **What the move touches:**
+  - In the app: `mobile/src/lib/mediaUtils.ts`, `media.ts` and
+    `roomMedia.ts`.
+  - On the server, four Edge Functions that delete files: `moderate`,
+    `delete-account`, `cleanup-unused-media` and
+    `cleanup-expired-stories`.
+- **The hard part is security.** Today the storage rules in the database
+  check that you're a member of the Room before you can see a file. R2
+  has no such rules. So a new Edge Function would have to do that check
+  before it hands out each upload or download link.
+- **Found:**
+  - Photos are cached on the phone, keyed by their file path
+    (`cachedImageSource`, `mediaUtils.ts` line 413). So a photo is
+    downloaded once.
+  - Clips are not cached. Every view, and every repeat of a looping clip,
+    downloads the clip again (decision-log, 2026-09-17, still open;
+    `useCaching` appears nowhere in `mobile/src`).
+  - For an anime group that shares clips, this is the biggest use of
+    bandwidth.
+- **The options:**
+  - **A.** R2 before the APK, as the roadmap says. $0 a month, but real
+    work.
+  - **B.** Stay on Supabase Storage and pay for Pro ($25 a month) when
+    it's needed.
+  - **C.** First, cache clips on the phone. It's small and it helps in
+    every option.
+- **My suggestion:** C now. Start the anime group on Supabase Storage
+  and watch the usage page. Pay for one month of Pro if needed. Do R2
+  before the university (Play closed test).
+- **Waiting for your choice.**
+
+**Question: is this in our current plan? (checked `docs/roadmap.md`)**
+- **R2: yes.**
+  - It's Phase 11 slice 6, "R2, decided once hosting works", plus the
+    checklist item "Cloudflare R2 bucket provisioned for real".
+  - The order agreed on 2026-11-10 ends with "R2 last".
+  - The APK Beta Phase depends on Phase 11. So today's plan is
+    option A: R2 before the APK.
+- **Caching clips: no.**
+  - It's only a "still open" note in the decision-log (2026-09-17).
+  - The roadmap's caching item (line 558) is about images.
+- **Paying for Pro early and watching the usage page: no.** The APK
+  phase's goal is "at $0".
+- **If you pick my suggestion, the roadmap changes:**
+  1. Add clip caching before the APK.
+  2. Move R2 out of Phase 11, to just before Phase 12 (the closed test).
+  3. Add "watch the usage page, and pay for one month of Pro if needed"
+     to the APK phase.
+
+**Question: will the testing phase (before the Play Store) run out of
+storage?**
+
+The testing phase means the private APK plus Play's 14-day closed test.
+I assumed about 20 testers over about 6 weeks.
+
+**What the docs and code say about sizes:**
+- Photos are shrunk before upload, as JPEG at quality 0.7
+  (`mobile/src/lib/mediaUtils.ts`, line 42). That's a few hundred KB each.
+- Clips are uploaded as recorded, not compressed (`media.ts`, line 103).
+  They can be up to 25 MB, and Phase 10's test clip was about 12 MB.
+- Stories are deleted after 24 hours, so they don't fill anything.
+- One message row is about 130 bytes (decision-log, slice 6).
+
+| Limit (free plan) | Use during testing | Will it run out? |
+|---|---|---|
+| Database, 500 MB | a few tens of MB | **No** |
+| Files, 1 GB | photos ~0.5 GB; each clip ~12 MB | **Likely, if clips are shared**: 1 GB holds only ~80 clips |
+| Downloads, 5 GB a month | each clip view ~12 MB, not cached | **Very likely**: about 400 clip views a month in total |
+
+- **Without clips**, everything fits. 1 GB holds about 2,500 photos.
+- **The cause is clips:** they're uncompressed, and clip views aren't
+  cached.
+- **What happens at the limit:** Supabase warns, and can then restrict
+  the project. Check the current rules before relying on that.
+
+**This changes my earlier suggestion.** With a clip-sharing anime group,
+paying for Pro during testing is not "maybe". Expect it. The real choice
+is:
+- **Build R2 first:** $0, but the APK comes later. This is the current
+  roadmap, and it was right for this group.
+- **Or pay for Pro** ($25 a month, 100 GB of files) for the 1–2 months of
+  testing.
+
+Either way, it helps to compress clips in the app before upload. That
+needs a new native library, so it has to be flagged first. It cuts both
+storage and bandwidth for the life of the app.
+
+**Decided and written into the project docs.** You asked for notes in
+the docs so the video problem gets fixed later. These are docs only: no
+code changed and nothing committed.
+- **`docs/roadmap.md`:**
+  - A new item at the top of the APK Beta Phase: "Clips: compress them
+    before upload, and cache them when played". It lists the files to
+    change, the cache-key trap, the flag a new native library needs, and
+    how to check the result.
+  - A dated note on Phase 11 slice 6: R2 stays before the APK.
+- **`docs/decision-log.md`:** a new top entry dated 2026-11-24, with the
+  numbers, the decision, what was turned down and what's still open.
+- **`docs/architecture.md`:** a new point in "Where free tiers actually
+  break": clips, not photos, are what fill the file limits.
+- **The decisions:**
+  - R2 stays before the APK.
+  - Compress and cache clips before the first APK, after R2.
+  - Pro ($25) only as a fallback.
+- `git status`: the three docs are modified and waiting for a commit.
+
+**Still only in this journal, not in the project docs:**
+- the launch-day email limits
+- the missing "copyright" reason in the report menu
+- the plan for the first communities (anime group, then the university)
+
+**Question: how much storage do we have in total, and how fast can it
+run out?**
+
+| | Now (Supabase free) | After R2 (before the APK) |
+|---|---|---|
+| Database (text) | 500 MB | 500 MB (stays on Supabase) |
+| Files (photos, clips) | 1 GB, then restricted | 10 GB free, then $0.015 per GB a month |
+| Downloads | 5 GB a month | no limit, free |
+
+**What I assumed, for 20 testers:**
+- A photo is about 250 KB: up to 1080 px at JPEG 70%
+  (`mediaUtils.ts`, lines 41–42). Not measured.
+- A clip is about 12 MB.
+- The whole group sees each post.
+- Each clip is watched about 20 times in total, and every view
+  downloads it again.
+
+| A week of… | Files added | Downloads | 1 GB lasts | 5 GB of downloads lasts | R2's 10 GB lasts |
+|---|---|---|---|---|---|
+| Quiet: 100 photos, 10 clips | ~0.15 GB | ~3 GB | ~7 weeks | ~12 days | ~1 year+ |
+| Normal: 100 photos, 40 clips | ~0.5 GB | ~10 GB | ~2 weeks | ~3–4 days | ~5 months |
+| Very active: 200 photos, 100 clips | ~1.25 GB | ~25 GB | <1 week | ~1.5 days | ~2 months |
+
+- **The database is fine:** a few MB a week, so 500 MB lasts years at
+  testing size.
+- **Worst cases, at the per-person limits:**
+  - Files: 50 uploads × 25 MB = 1.25 GB a day per person.
+  - Database: about 8 MB a day per person (2,000 messages of 4,000
+    characters).
+  - Downloads: a phone left playing a looping clip uses about 0.7 GB an
+    hour, because nothing is cached. That's 5 GB in about 7 hours.
+- **On R2, going past 10 GB costs cents, not an outage.** The
+  "one account can fill the store" point is already in the decision-log
+  (2026-10-08), to look at with the R2 move.
+- **With compression (clips about 3–5× smaller):** a normal week adds
+  about 0.15 GB, so R2's 10 GB lasts over a year.
+- Correction: earlier I said "1 GB holds about 2,500 photos". At about
+  250 KB a photo it's more like 4,000. 2,500 is the cautious figure,
+  and it's what the docs say.
+
+**Question: after testing, what happens to the testers' data? Do we
+delete it?**
+- **There's only one hosted project: production, no staging**
+  (decision-log 2026-11-10, `docs/hosting.md`).
+  - Testers use the real Chasien, not a copy.
+  - Their accounts, Rooms, posts and chats are in the same database the
+    public will use.
+  - Nothing is deleted when testing ends, except what always expires:
+    stories after 24 hours, and unused files daily.
+- **The local test data stays local:** `mara@example.com` and the other
+  seed accounts live only in Docker on this laptop, never on the hosted
+  project.
+- **The options:**
+  - **A. Keep everything.** The testers become the first real users, and
+    their Rooms are already active at launch. **My recommendation.**
+  - **B. Wipe everything.** A clean start. But the app is empty at launch,
+    everyone signs up again, and wiping a live database is risky.
+  - **C. A mix.** Keep the accounts and real Rooms, and delete test junk.
+- **Whatever you choose:**
+  1. Tell testers before they join. There's no privacy policy until
+     Phase 12, so a short message is enough.
+  2. Testers can delete their own account in the app at any time. That
+     uses the `delete-account` function from Phase 9, which removes their
+     content and files, and hands over or deletes the Rooms they own.
+  3. Your own backup files (`supabase db dump`, planned in slice 5) will
+     hold testers' emails and messages. Keep them private, and delete
+     the old ones if you wipe.
+  4. Moving from the APK to the Play version keeps everything, because
+     the data is on the server. At worst they log in again.
+- **Waiting for your choice:** A, B or C. Then it goes into the APK
+  phase of the roadmap.
+
+**Next:**
+- Commit the three doc changes, if you want.
+- Confirm the plan for the first communities.
+- Topic 2: hobby, side income or company?
+- Confirm the plan for the first communities. It then goes into
+  `decision-log.md`.
+- Answer topic 2, with these numbers in mind: hobby, side income or
+  company? How many hours a week? What does success look like in a
+  year?
+
+### 5. What's left (asked once the laptop setup was done)
+Checked against `docs/roadmap.md`, including the business session's
+uncommitted edits.
+
+1. **Housekeeping:**
+   - Commit the three doc changes (`roadmap.md`, `decision-log.md`,
+     `architecture.md`), only when you ask.
+   - Update `SETUP.md` with this laptop's lessons:
+     - the `sdkmanager` → Android CLI change;
+     - the Supabase CLI 3.3 Windows-binary trap;
+     - Docker Desktop's per-user install;
+     - `supabase start -x …` on a slow connection.
+2. **Phase 11 (current):**
+   - Slice 3's last step: make yourself an app admin on the hosted
+     project (hosting.md step 6).
+   - Slice 5:
+     - run the app against the hosted backend;
+     - redo the Phase 2 auth checks there;
+     - send one real domain-verification email and one real push;
+     - set up a keep-alive and backups.
+   - Slice 6: move files to Cloudflare R2, with a new Edge Function that
+     checks Room membership before handing out a file link.
+   - A small migration fixing `search_path` on 4 SECURITY INVOKER
+     functions (from slice 3's advisor run).
+   - Hosted work needs you to run `npx supabase login` yourself and to
+     create `supabase/.env.hosted`.
+   - **Exit condition:** a stranger signs up with a real email and logs
+     in.
+3. **APK Beta Phase:**
+   - compress and cache clips;
+   - `eas.json` build profiles;
+   - one release signing key, kept forever;
+   - version numbering;
+   - push in the release build (an icon and named channels);
+   - a Sentry account;
+   - a smoke test of the release build on the A14;
+   - instructions for testers.
+4. **Phase 12** (Google Play):
+   - the privacy policy on chasien.com;
+   - Play's data-safety form and content rating;
+   - the store listing;
+   - the $25 Play account;
+   - the closed test, 12 testers for 14 days.
+
+   **Phase 13:** the beta and the work after launch.
+5. **Business decisions waiting:**
+   - the first communities (the anime group, then the university);
+   - topic 2: hobby, side income or company;
+   - testers' data: A, B or C.
+
+**Suggested next:** Phase 11 slices 3 and 5. They need your Supabase login.
