@@ -74,8 +74,9 @@ they apply on every machine.
   `docs/roadmap.md` before making non-trivial changes; see "Docs" below.
 - `notes/` — Thenuja's working log (`journal.md`, newest day on top: read
   its first section to see where work stopped) and `my-notes.md`, an
-  overview written while learning the codebase. Public, like the rest of
-  the repo.
+  overview written while learning the codebase. `notebook/` is the
+  onboarding study notebook: one page per session, and its `README.md`
+  shows which sessions are done. Public, like the rest of the repo.
 
 ## Commands
 

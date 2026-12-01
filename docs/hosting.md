@@ -258,7 +258,8 @@ internet, so it needs Wi-Fi or data; `adb reverse` is only for Metro's
   2. Actions → keep-alive → **Run workflow** once. It should log
      `text_is_allowed answered: true`.
 
-  Done 2026-11-26: both secrets set, and run #1 (by hand, on `9665ee0`)
+  Done 2026-11-26: both secrets set, and run #1 (by hand, on `9665ee0`,
+  which is `3be7ae5` since its message was rewritten on 2026-12-01)
   succeeded in 8 s. The script succeeds only when the hosted database
   answers `true`.
 

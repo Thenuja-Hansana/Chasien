@@ -11,6 +11,225 @@ laptop, and it moved in so it travels between laptops with `git pull`.
 **The repo is public, so this file is too.** Never write a key, a
 password, a token or personal details here.
 
+**Old commit ids:** on 2026-12-01, five commits got new ids (messages
+only, same files). Entries before then use the old ids. The old → new
+table is in that day's item 5.
+
+---
+
+## 2026-12-01 — Back to building: where things stand
+
+### 1. The question
+The last session stalled. You asked for a map of where the app stands
+before any building starts again.
+
+### 2. What was checked (read-only)
+- **Git:** `main` = `origin/main` at `f88bba6`. Nothing new on GitHub,
+  so the other laptop hasn't pushed anything since. No stash.
+- **Uncommitted:** only the 2026-11-30 study work:
+  - `notes/notebook/`;
+  - this journal;
+  - the one-line `CLAUDE.md` change that mentions the notebook.
+
+  **No half-finished code anywhere.** The stall left nothing broken.
+- **This laptop:**
+  - Docker is installed but not running, so the local stack is down.
+  - Supabase CLI 3.3.0 (3.4.0 is out).
+  - `mobile/node_modules` is present.
+  - `mobile/.env.local` points at the local stack. There's no
+    `.env.development.local`, so no dev session against the hosted
+    project is set up here.
+- **The code:** 91 migrations, 9 Edge Functions, 34 screens. No
+  `mobile/eas.json` yet.
+- **Study:** session 1 of 17 is written. Its six questions aren't
+  answered yet.
+
+### 3. Where the roadmap stands
+- **Phases 0–10:** done.
+- **Phase 11** (the hosted backend):
+  - slices 1, 2 and 4 are done;
+  - slice 3 is missing only the app admin on production;
+  - slice 5 has the keep-alive. Still to do: the app against the hosted
+    backend, Phase 2's auth checks there, a real domain-verification
+    email, a push notification, and backups;
+  - slice 6 (R2) hasn't started.
+- **Next:** the APK Beta Phase (clips compressed and cached first), the
+  Business & legal track alongside it, then Phase 12 (Play, and the
+  subscriptions to create Rooms).
+
+### 4. Question: does removing the co-author line remove the commits?
+**No.** The code and docs in them stay exactly as they are.
+- **What changes:** a commit's id (its hash) is computed from its
+  message too. A new message means a new id, and every commit after it
+  gets a new id as well, because each one points at the one before it.
+- **So five commits would get new ids:**
+  - the three with the line: `da77441`, `0c63da0` and `9665ee0`;
+  - the two after them, `9f06b59` and `f88bba6`, whose messages don't
+    change.
+
+  Every file stays the same.
+- **What it costs:**
+  - **a force-push of `main`,** because GitHub's `main` would no longer
+    match;
+  - **the other laptop:** its clone still has the old ids. It needs
+    `git fetch` then `git reset --hard origin/main`, with nothing
+    uncommitted there first;
+  - **old ids in the text:** `docs/hosting.md` cites `9665ee0` once, and
+    this journal cites the five ids about 20 times. They'd point at
+    commits that are no longer on `main`;
+  - **the old commits don't vanish at once.** GitHub can still show them
+    by their old id for a while, and any clone or fork made before keeps
+    them. The repo is public.
+- **Not done.** Waiting for your decision.
+
+### 5. Removed the co-author lines, without touching the code
+You said: go ahead, and don't break the codebase.
+
+**How it was done:**
+- **No other old commit had the line.** All 126 commits on `main` were
+  searched. Three older ones matched "Generated with", but that was
+  "regenerated with npm", not Claude.
+- **Backup first:** a local branch, `backup/before-coauthor-removal`,
+  at the old `f88bba6`. Not pushed, because pushing it would put the old
+  commits back on GitHub.
+- **Rebuilt the five commits with `git commit-tree`.** It makes a commit
+  from an existing snapshot of the files, without touching the working
+  folder. So the uncommitted notebook and journal stayed put. Each new
+  commit has:
+  - the same files;
+  - the same author, committer and dates;
+  - the old message, minus the `Co-Authored-By: Claude` line.
+
+**Checked before moving `main`:**
+- each pair has the identical file snapshot (the same tree id);
+- `git diff` between the old and new tips: **empty**;
+- the only message change is the removed line and the blank line above
+  it. The two later commits' messages are byte-for-byte the same;
+- no `Co-Authored-By: Claude` line left anywhere in the history.
+
+**Then:**
+- moved `main` to the new chain. `git status` was the same as before;
+- pushed with `--force-with-lease`. It overwrites GitHub only if
+  GitHub's `main` is still the old `f88bba6`, so nothing pushed from
+  elsewhere could be lost;
+- GitHub's `main` is now `b0da531`, the same as this laptop.
+
+**Old → new ids:**
+
+| Old | New | Commit |
+|---|---|---|
+| `da77441` | `58af892` | Business decisions |
+| `0c63da0` | `f3adce1` | Business & legal track |
+| `9665ee0` | `3be7ae5` | search_path, keep-alive, phone fixes |
+| `9f06b59` | `ccfdbff` | Keep-alive live |
+| `f88bba6` | `b0da531` | Journal moved into the repo |
+
+**The old ids in older entries are left as written.** Several record
+what happened on that exact commit: CI ran on `9665ee0`, the keep-alive's
+first run was on `9665ee0`, and those three commits had the line. Use
+the table to find the new commit.
+- `docs/hosting.md`'s one mention now names both ids.
+
+**Still to do:**
+- **The other laptop:** `git status` (nothing uncommitted), then
+  `git fetch`, then `git reset --hard origin/main`. A plain `git pull`
+  would try to merge the two histories.
+- **Two local branches still hold the old commits:**
+  `backup/before-coauthor-removal` and the merged
+  `docs/business-decisions`. Neither is on GitHub. Delete them once the
+  other laptop is in step.
+
+### What's next
+You choose where building restarts. Suggested: finish Phase 11 slice 5.
+
+---
+
+## 2026-11-30 — Study day: a notebook, and session 1
+
+### 1. The goal
+You said: no building today. The work went so fast that you no longer
+understand what the code does. As the only engineer, you need to know
+every line, so you can find a problem when there is one.
+
+**How big the project is:**
+- about 40,500 lines in 238 code and config files;
+- of which ~15,200 in screens, ~8,100 of SQL in 91 migrations, ~7,700 in
+  shared components, ~4,000 in `lib/` and ~1,800 in the 9 Edge Functions.
+
+### 2. First try, set aside
+- **What I did:** I proposed a ten-lesson route and started lesson 1,
+  tracing one tap (opening a Room's feed) from the screen down to the
+  database rule, with four questions.
+- **What you said:** step back. Treat it as a senior engineer onboarding
+  an intern who has to know everything about the project, get a
+  notebook, and start a study session.
+- **What happens to that lesson:** the trace comes back as session 5,
+  once the tables and the locks have been covered.
+
+### 3. The study notebook
+**New folder `notes/notebook/`:**
+- **`README.md`:** how a session works, and the 17 sessions in five
+  parts:
+  1. orientation;
+  2. the backend;
+  3. features end to end;
+  4. keeping it safe and alive;
+  5. every line.
+- **`01-the-big-picture.md`:** session 1 (below). It ends with a
+  **My notes** section that's yours.
+- **`every-file.md`:** a checklist of all 238 files with their line
+  counts, in order of risk:
+  1. migrations;
+  2. Edge Functions;
+  3. tests and settings;
+  4. `lib/`;
+  5. screens;
+  6. components;
+  7. hooks and constants;
+  8. configuration.
+
+  Generated from `git ls-files`. It leaves out `app_reference/`, docs,
+  images and the npm lock file.
+
+**`CLAUDE.md`:** the repo layout now mentions `notes/notebook/`, so a
+session on the other laptop knows where study stopped.
+
+### 4. Session 1: the big picture
+No code. It covers:
+- **what Chasien is:** Rooms, each with a feed, stories and a chat;
+- **the words in the code,** with two traps:
+  - the code still says "community" for a Room;
+  - the `communityId` in a Room's URL is its slug, while `/u/[userId]`
+    is a real id;
+- **the one rule,** and why the database enforces it and not the app;
+- **the system map:**
+  - the seven ways the app talks to Supabase;
+  - what the database does on its own: triggers, four scheduled jobs,
+    the keep-alive;
+- **the free-tier limits,** and the code each one explains;
+- **the repo tour,** with every screen and its file;
+- **the phases,** in the order they were built.
+
+**Checked while writing it, so the page doesn't teach anything wrong:**
+- **No screen talks to Supabase directly.** No file in `app/`,
+  `components/` or `hooks/` imports `lib/supabase`.
+- **All 9 Edge Functions run with the service role key.**
+- **The four `pg_cron` jobs and their times** are in the migrations.
+- **The comment → notification → `notify-activity` chain** is in the
+  trigger migrations.
+
+**Corrected before handing it over:**
+- **The admin delete-account screen** is for people who ask by email to
+  have their account deleted. It isn't for deleting just anyone.
+- **The ~200 Realtime connections limit** doesn't shape any code yet.
+
+### What's next
+- **You:**
+  - answer session 1's six questions in the chat;
+  - say what you already know (React, TypeScript, SQL, Postgres), so
+    session 2 starts at the right level.
+- **Then:** session 2, your workbench.
+
 ---
 
 ## 2026-11-29 — Commit and push, with no co-author
