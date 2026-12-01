@@ -27,18 +27,27 @@ Supabase project and sends real email from `chasien.com`.
 - An organisation account's D-U-N-S number can take 30 days, so start it
   early.
 
-**Where Phase 11 stands (2026-11-29):**
-- **Done:** slices 1, 2 and 4.
-- **Slice 3:** done apart from one step, making Thenuja an app admin on
-  the hosted project (hosting.md step 6, one SQL insert). Its follow-up
-  (`search_path`, `20261126090000`) is on the hosted project.
-- **Slice 5:** the keep-alive is live. Still to do:
-  - the app against the hosted backend;
+**Where Phase 11 stands (2026-12-01):**
+- **Done:** slices 1, 2, 3 and 4.
+- **Slice 5:** done so far:
+  - the keep-alive;
+  - the app on the hosted backend;
   - Phase 2's auth checks there;
-  - a real domain-verification email;
-  - a push notification;
-  - backups.
-- **Slice 6 (R2):** not started.
+  - a real domain-verification email, with two fixes it led to
+    (`20261201120000`).
+
+  Also done:
+  - both push paths;
+  - the scheduled jobs' runs;
+  - the first backup;
+  - the test account removed. That was the first account deletion on
+    production.
+
+  **Slice 5 is done (2026-12-01).** One check was put off by Thenuja's
+  choice: the exit condition's sign-up with an email address Thenuja
+  doesn't control. It's an open item below the slice list, to do before Phase
+  11 closes.
+- **Slice 6 (R2):** not started. It's what's next.
 
 Day-to-day progress is in `notes/journal.md` (newest day first).
 
@@ -1250,9 +1259,10 @@ down in `docs/hosting.md` as it's done.
       and there was no way back from a forgotten password. Checked over
       the API (`phase11_slice2_live.js`, 14 checks; 537 in all) and on the
       A14. See decision-log, 2026-11-10
-- [ ] Slice 3 — the hosted project (needs Thenuja: the account, the
+- [x] Slice 3 — the hosted project (needs Thenuja: the account, the
       project, `npx supabase login`): link, push the migrations, deploy
-      the functions, Vault, Auth settings, an app admin. **Mostly done
+      the functions, Vault, Auth settings, an app admin. **Done
+      2026-12-01** (the app admin, `thenu`). **Mostly done
       2026-11-11:** project `bihcnyzempsvwhklegkl` in **Singapore**
       (`ap-southeast-1`), linked; all 90 migrations pushed (after
       installing the Database Webhooks integration, which the two old
@@ -1280,17 +1290,48 @@ down in `docs/hosting.md` as it's done.
       only SECURITY DEFINER ones. `supabase db advisors --remote` went
       from 86 warnings to 82, with no `function_search_path_mutable`
       left. See decision-log, 2026-11-26
-- [ ] Slice 5 — the app on the hosted backend, Phase 2's auth checks
-      against it, and the exit condition; then the keep-alive and backups
+- [x] Slice 5 — the app on the hosted backend, Phase 2's auth checks
+      against it, and the exit condition; then the keep-alive and backups.
+      **Done 2026-12-01,** apart from the exit condition's sign-up with
+      someone else's email, which Thenuja put off (the open item after
+      slice 6)
       *(2026-11-26: the keep-alive is done:
       `.github/workflows/keep-alive.yml`, its two repository secrets set,
       and the first run green. hosting.md step 9.)*
+      *(2026-12-01: the A14 runs the app against production
+      (`.env.development.local`).*
+      - *Phase 2's auth checks pass there: sign-up, log in and out, and
+        reset on the phone; 16 token checks over the API.*
+      - *A real domain-verification email joined a Room.*
+      - *Two fixes from it: the verify screen goes into the Room when
+        you return to the app, and the link's page is one transaction
+        (`20261201120000`, on production).*
+      - *Later that day:*
+        - *both push paths reached the phone in about 2 s;*
+        - *the four cron jobs show 1,003 runs and 0 failures;*
+        - *the first `db dump` backup is in Thenuja's Google Drive
+          (hosting.md step 9);*
+        - *the test account was deleted in the app, taking its Room.*
+      - *Left: the exit condition's sign-up with someone else's email.
+        See decision-log, 2026-12-01.)*
 - [ ] Slice 6 — R2, decided once hosting works
       *(2026-11-24: stays before the APK. Testers who share clips would
       go past the free 1 GB of files and 5 GB of downloads during
       testing, because clips are uploaded uncompressed and downloaded
       again on every view. See decision-log, 2026-11-24, and the clip
       item at the top of the APK Beta Phase.)*
+- [ ] The exit condition's last check, put off by Thenuja on 2026-12-01:
+      sign up with the email address of someone else, ideally a
+      university address. Then confirm the code arrived (inbox or spam?),
+      log in, and delete the account in the app. Every code email so far
+      went to Thenuja's own Gmail. Other providers judge a sender
+      differently, and university mail is who Chasien is for.
+      *(2026-12-01: `iit.ac.lk` mail runs on Google Workspace (its MX
+      records are Google's), so IIT addresses go through the same
+      filtering as the Gmail that already works. Students' addresses are
+      on `iit.ac.lk` itself, not a subdomain, so a Room requiring
+      `iit.ac.lk` admits them. An Outlook or Yahoo address is the
+      untested case.)*
 
 The checklist below is the original list; each slice says which of its
 items it closes.
@@ -1306,7 +1347,7 @@ items it closes.
       Every seeded account's password is `password123`, and the anon key
       that reaches those accounts ships inside the app *(2026-11-11: all
       90, no seed)*
-- [ ] Deploy every Edge Function in `supabase/functions/` (nine since
+- [x] Deploy every Edge Function in `supabase/functions/` (nine since
       Phase 10 slice 6 added `cleanup-unused-media`) and set their secrets on the hosted
       project. Confirm the Database Webhooks (chat and activity push) and
       the `pg_cron` story-cleanup job exist there too, and recreate any
@@ -1314,6 +1355,7 @@ items it closes.
       account to `app_admins` there, or reports reach nobody
       *(2026-11-11: all nine deployed, the push triggers and the jobs
       confirmed, the secrets set; the app admin is left)*
+      *(2026-12-01: `thenu` is the app admin.)*
   - [x] Set `PUBLIC_FUNCTIONS_URL` for `request-room-verification`. It
         defaults to `http://127.0.0.1:54321/functions/v1`, so without it
         every domain-verification email links to the reader's own phone.
@@ -1343,7 +1385,7 @@ items it closes.
       *(2026-11-10: Resend chosen.)* *(2026-11-11, slice 4: set up, in
       `[remotes.production]` rather than `[auth.email.smtp]`, so the local
       stack keeps Mailpit. A real signup's code arrived.)*
-  - [ ] The same provider for `request-room-verification` (added
+  - [x] The same provider for `request-room-verification` (added
         2026-10-08). It sends its own email, outside Auth's settings,
         and reads only `SMTP_HOST` and `SMTP_PORT`: no username or
         password, and TLS switched off. That suits Mailpit and no real
@@ -1352,7 +1394,8 @@ items it closes.
         which hosted Edge Functions allow where 587 isn't. Configuring
         it is slice 4.)* *(2026-11-11: its six `SMTP_*` secrets are set
         on the hosted project. A real domain-verification email hasn't
-        been sent yet: a slice 5 check.)*
+        been sent yet: a slice 5 check.)* *(2026-12-01: sent through
+        Resend to a real Gmail address, and its link joined the Room.)*
   - [x] `chasien.app` is in two places and isn't ours (added
         2026-10-08). `request-room-verification` sends from
         `noreply@chasien.app`; it has to be an address at `chasien.com`.
@@ -1400,12 +1443,16 @@ items it closes.
         `supabase db dump` once real data exists.
 
       Check the current terms, since these limits change
-- [ ] A real `mobile/.env` (not `.env.local`) pointing at the hosted
+- [x] A real `mobile/.env` (not `.env.local`) pointing at the hosted
       project's URL + anon key, kept out of git the same way
-      `.env.local` is
-- [ ] Re-run Phase 2's full auth verification (signup → confirm → login
+      `.env.local` is *(2026-12-01: `mobile/.env.development.local`,
+      gitignored, for dev sessions (hosting.md step 8). Builds get the
+      values as EAS environment variables in the APK Beta Phase.)*
+- [x] Re-run Phase 2's full auth verification (signup → confirm → login
       → refresh → logout → tampered-token rejection) against the
       *hosted* project specifically, not assumed from the local result
+      *(2026-12-01: on the A14 and over the API, 16 of 16. See
+      decision-log, 2026-12-01.)*
 - [ ] Cloudflare R2 bucket provisioned for real, if Phase 5 hadn't
       already needed one
 

@@ -11,9 +11,15 @@
 // allowed to write an approved room_memberships row outside of the
 // room-membership Edge Function, and only because "a real, unexpired
 // token that was mailed to a matching-domain address" is exactly the
-// business rule this whole feature exists to enforce — decided here as
-// code, same discipline every other room_memberships write already
-// follows (see room-membership/index.ts's own top-of-file comment).
+// business rule this whole feature exists to enforce — same discipline
+// every other room_memberships write already follows (see
+// room-membership/index.ts's own top-of-file comment).
+//
+// The rule itself is one database function since 2026-12-01,
+// confirm_room_email_verification() (20261201120000): the lookup, the
+// checks and both writes in one transaction. This used to make four calls
+// in a row, with the two writes separate and their errors unchecked, so a
+// failed membership write still answered "You've joined".
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -39,50 +45,31 @@ Deno.serve(async (req) => {
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const admin = createClient(supabaseUrl, serviceRoleKey);
 
-  const { data: verification } = await admin
-    .from('room_email_verifications')
-    .select('id, room_id, user_id, email, verified_at, expires_at')
-    .eq('token', token)
-    .maybeSingle();
-  if (!verification) {
-    return page('This verification link is invalid.', 404);
+  // The domain is checked again in there, not only in
+  // request-room-verification: clients used to be able to insert their own
+  // verification rows (any email, self-chosen token) and this trusted
+  // whatever row the token matched — a full bypass of domain verification,
+  // found and closed 2026-09-16 (20260916150000). Only the service role can
+  // write these rows now, but a membership grant shouldn't depend on that
+  // alone.
+  const { data, error } = await admin.rpc('confirm_room_email_verification', { p_token: token });
+  if (error) {
+    // Nothing was written: the function's writes are one transaction.
+    return page("Something went wrong on our side, and you haven't joined yet.\n\nTry the link again in a moment.", 500);
   }
+  const result = (data as { outcome: string; room_name: string | null }[] | null)?.[0];
+  const roomName = result?.room_name ?? 'this Room';
 
-  const { data: room } = await admin.from('rooms').select('name, visibility, required_email_domain').eq('id', verification.room_id).maybeSingle();
-  const roomName = room?.name ?? 'this Room';
-
-  // Re-check the domain here too, not only in request-room-verification.
-  // Clients used to be able to insert their own verification rows (any
-  // email, self-chosen token) and this function trusted whatever row the
-  // token matched — a full bypass of domain verification, found and closed
-  // 2026-09-16 (see 20260916150000_lock_down_client_writable_columns.sql).
-  // Only the service role can write these rows now, but a membership grant
-  // shouldn't depend on that alone: the row must still name an address at
-  // the Room's current required domain.
-  const emailDomain = String(verification.email ?? '').trim().toLowerCase().split('@')[1];
-  const requiredDomain = room?.required_email_domain?.toLowerCase();
-  if (room?.visibility !== 'domain_verified' || !requiredDomain || emailDomain !== requiredDomain) {
-    return page('This verification link is invalid.\n\nGo back to the app and request a new one.', 403);
+  switch (result?.outcome) {
+    case 'joined':
+      return page(`You're verified!\n\nYou've joined ${roomName}. Reopen the Chasien app to see it.`);
+    case 'already':
+      return page(`Already verified.\n\nThis link has been used to join ${roomName}. Reopen the Chasien app to see it.`);
+    case 'expired':
+      return page('This verification link has expired.\n\nGo back to the app and request a new one.', 410);
+    case 'mismatch':
+      return page('This verification link is invalid.\n\nGo back to the app and request a new one.', 403);
+    default:
+      return page('This verification link is invalid.', 404);
   }
-
-  if (verification.verified_at) {
-    return page(`Already verified.\n\nYou're a member of ${roomName}. Reopen the Chasien app to see it.`);
-  }
-  if (new Date(verification.expires_at) < new Date()) {
-    return page('This verification link has expired.\n\nGo back to the app and request a new one.', 410);
-  }
-
-  await admin.from('room_email_verifications').update({ verified_at: new Date().toISOString() }).eq('id', verification.id);
-
-  // Mirrors add_owner_membership_on_room_created's own reasoning for why
-  // conversation_participants ends up correct automatically: inserting
-  // an approved room_memberships row fires
-  // sync_channel_participants_on_membership_change, which adds this
-  // member to the Room's General channel the same way every other join
-  // path already does — nothing domain-verification-specific needed here.
-  await admin
-    .from('room_memberships')
-    .upsert({ room_id: verification.room_id, user_id: verification.user_id, role: 'member', join_state: 'approved' }, { onConflict: 'room_id,user_id' });
-
-  return page(`You're verified!\n\nYou've joined ${roomName}. Reopen the Chasien app to see it.`);
 });

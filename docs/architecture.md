@@ -216,6 +216,9 @@ user load, real revenue) to spend money.
   `verify-room-email`, the link inside a domain-verification email. It's
   opened from a mail app, which sends no key, so `supabase/config.toml`
   sets `verify_jwt = false` for it; the emailed token is the credential.
+  Its writes are one call to `confirm_room_email_verification()`
+  (SECURITY DEFINER, service role only, since 2026-12-01): the checks, the
+  request marked verified and the membership, in one transaction.
   Every other function keeps the gateway's JWT check, and a new one is
   gated unless it's added to `config.toml` deliberately.
 

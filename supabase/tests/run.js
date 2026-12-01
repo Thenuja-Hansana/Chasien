@@ -28,6 +28,7 @@ const SQL_SUITES = [
   ['phase10_slice4_suite.js', 'posts only through create_post'],
   ['phase10_slice5_suite.js', 'profile details'],
   ['phase10_slice6_suite.js', 'limits'],
+  ['phase11_slice5_suite.js', 'a verification link in one transaction'],
 ];
 const LIVE_SCRIPTS = [
   ['security_edge_live.js', 'Edge Functions, wrong role'],

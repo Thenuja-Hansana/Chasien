@@ -139,8 +139,553 @@ the table to find the new commit.
   `docs/business-decisions`. Neither is on GitHub. Delete them once the
   other laptop is in step.
 
+### 6. Committed the study work
+- **Commit `78c9c57`,** "A study notebook, and the co-author lines
+  removed from history". It holds `notes/notebook/`, this journal,
+  `docs/hosting.md` and `CLAUDE.md`.
+- **No co-author line. Not pushed.**
+- **Scanned first,** since the repo is public: no keys, tokens, emails,
+  user names or local paths.
+
+### 7. Slice 5, planned
+You said "phase 05". Taken as **Phase 11's slice 5**, because the
+roadmap's Phase 5 (posts) was finished in August.
+- **It's checks, not code.** It touches code only if a check fails.
+- **Plan given in the chat.** Waiting for your OK on:
+  - the production writes: the app admin and a test account;
+  - how the anon key gets into `mobile/.env.development.local`.
+- **Found while planning:** deleting an account hands each Room it owns
+  to another member, or deletes the Room if nobody is left
+  (`20260905140500_owner_succession.sql`). So `thenu` leaves the test
+  Room before the test account is deleted. Otherwise the Room passes to
+  `thenu` and stays on production, because the app has no "delete this
+  Room".
+
+### 8. Slice 5 begins: the app admin, and pointing the app at production
+**You OK'd it:** "make thenu an app admin on production and create the
+test account and Room". Also: push, and the A14 and Docker are ready.
+- **Pushed `78c9c57`.**
+- **Production before the change (read-only):** 1 account, 0 app admins,
+  0 Rooms.
+- **`thenu` is an app admin on production** (hosting.md step 6). Done
+  with `supabase db query --remote --yes`:
+  ```sql
+  insert into public.app_admins (user_id)
+  select id from public.profiles where handle = 'thenu'
+  on conflict (user_id) do nothing;
+  ```
+  A read-only read-back shows the row. Slice 3 is now complete.
+- **`mobile/.env.development.local` created** (git ignores it):
+  - the hosted address is filled in;
+  - the anon key is a placeholder for you to paste. Its value never goes
+    in the chat or the journal.
+
+### 9. The app on the A14, against production
+- **You pasted the key.** Checked without printing it: role `anon`,
+  project `bihcnyzempsvwhklegkl`, no stray quotes or spaces.
+- **The hosted project accepts it:** a read-only call to
+  `rpc/text_is_allowed` (the keep-alive's call) answered `200`, `true`.
+- **`adb reverse`:** only `tcp:8081`, for Metro. `tcp:54321` (the local
+  backend) isn't forwarded, so the phone can't reach the local stack by
+  mistake.
+- **Metro:** `npx expo start --dev-client --port 8081 --clear`.
+  - It printed `env: load .env.development.local .env.local`, so the
+    hosted values win.
+  - The Android bundle built in 32 s with no errors.
+- **The phone:** Wi-Fi is off (`cmd wifi status`), so every request to
+  the backend goes over mobile data.
+- **Seen, not acted on:** Expo offers 57.0.18 → 57.0.34, plus 26 other
+  package updates. That's a separate job, and a new dev client may be
+  needed. Not part of slice 5.
+
+### 10. You asked me to check: the app reaches production
+- **The phone:** the Home screen, signed in as `thenu`, showing "No
+  Rooms yet". That's the session saved on 2026-11-11, still valid.
+- **Production (read-only):**
+  - that session was refreshed at 21:40 today, so the app did reach
+    the hosted Auth;
+  - "No Rooms yet" is a real answer, since production has 0 Rooms. A
+    failed load would show the Try again screen instead.
+- **Just after Wi-Fi went off, the app had no internet for a moment.**
+  Metro showed:
+  - `Unable to resolve host "bihcnyzempsvwhklegkl.supabase.co"`, twice;
+  - the push token fetch failing with `SERVICE_NOT_AVAILABLE`.
+
+  It had recovered by 21:40. The screenshot's status bar shows a Wi-Fi
+  icon, so it isn't clear whether that recovery was over mobile data or
+  over Wi-Fi.
+- **The push token on production** is the one from 2026-11-11. Today's
+  refresh failed with the network, and the app tries again on its next
+  start.
+- **Not done yet:** step 3. There's still one account on production.
+- **Then the phone dropped off USB.** `adb` sees no device, which also
+  cuts Metro.
+
+### 11. Phone back on USB, over Wi-Fi
+- **The A14 is back on USB,** `adb reverse tcp:8081` is set again, and
+  Metro is still running.
+- **Wi-Fi is on.** The phone resolves and pings
+  `bihcnyzempsvwhklegkl.supabase.co`.
+- **Wi-Fi doesn't weaken the test.** The app talks only to the hosted
+  address (`https://…supabase.co`), never to a LAN IP. So on Wi-Fi it
+  still goes over the internet. Mobile data stays an optional extra
+  check at the end.
+
+### 12. Question: how does a "+test" address get the code?
+- **Gmail ignores everything from the `+` to the `@`.** So mail sent to
+  `yourname+test@gmail.com` lands in the inbox of `yourname@gmail.com`.
+- **Supabase sees two different addresses,** so it makes a separate
+  account. One inbox, two accounts, no new email account needed.
+- **The catch:** the part before the `+` must be your own Gmail name.
+  The example you typed would send the code to whoever owns that other
+  address, which may be a stranger.
+
+### 13. Step 3 passed: sign-up, log in and out, and reset, on production
+**You did it on the A14:** sign up, log in, log out, reset the password.
+
+**What production recorded** (read-only, no email addresses printed):
+
+| | `thenu` | `thenuja_test` (a `+` address) |
+|---|---|---|
+| created | 11-11 | 12-01 21:46:50 |
+| code confirmed | 11-11 | 21:47:27, 37 s after sign-up |
+| last signed in | 11-11 | 21:49:36 |
+| updated | 21:40:38 | 21:49:39 |
+| live sessions | **0** | 1 |
+
+**What the times mean:**
+- **Confirming needs the right code,** so the code email arrived
+  within 37 s, typing included.
+- **The reset:** `forgot-password.tsx` calls
+  `verifyRecoveryCode()` → `verifyOtp(type: 'recovery')`, which signs
+  you in (21:49:36). Then it calls `updateUser({ password })`
+  (21:49:39), then `router.replace('/')`. So a reset ends signed in,
+  and there's no separate log-in with the new password. Step 4's script
+  does that log-in.
+- **`thenu` has 0 sessions,** so logging out really ended that session
+  on the server, not just on the phone.
+
+**Can't be seen from the database:** `auth.audit_log_entries` has 0
+rows today. The hosted project doesn't write the auth audit log to the
+database. So the log-in and log-out in between rely on your word.
+
+### 14. Step 4 passed: Phase 2's token checks, on production
+**The script:**
+- `hosted-token-check.mjs`, in Claude's temporary folder, not the repo;
+- you ran it in your own terminal, so the email and password never
+  passed through Claude;
+- it refuses an address without a `+`, so it can't touch `thenu`;
+- it logs out only its own session (`scope=local`);
+- it saves results with no email, password or token.
+
+**16 of 16 checks passed:**
+- **A wrong password is refused:** `400 invalid_credentials`.
+- **The new password signs in.** The token works on Auth (`200`) and on
+  the database (`200`, handle `thenuja_test`).
+- **A refresh gives a new token, and the new token works.**
+- **Edited tokens are refused,** each a real change to the decoded
+  contents (phase02.md §5.3's trap):
+  - `role` changed to `service_role`: Auth `403 bad_jwt`, database
+    `401 PGRST301`;
+  - another user's id: `401`;
+  - the signature replaced: `403` / `401`;
+  - an unsigned token (`alg: none`) claiming `service_role`: `401`;
+  - `not-a-jwt`: `403` / `401`.
+- **Log out:** `204`. Then the refresh token is refused:
+  `400 refresh_token_not_found`.
+
+**For information:**
+- **Production signs tokens with ES256,** a public/private key pair.
+  The local stack uses HS256, a shared secret (its anon key says so).
+- **A token lasts 3600 s.**
+- **After log out, the old access token:**
+  - **Auth refuses it** (`403 session_not_found`). Newer than Phase 2,
+    where Auth still accepted it;
+  - **the database still accepts it** (`200`) until it expires, at most
+    an hour. That's as expected in Phase 2: the database checks the
+    signature, not whether the session still exists.
+
+**Watch in step 5:** every Edge Function except `verify-room-email`
+has the gateway check the caller's token (`verify_jwt`, on by default
+in `config.toml`). Step 5 is the first function call on production with
+an ES256 user token. If the gateway can't check ES256 tokens, the call
+fails with "Invalid JWT" before the function runs, so nothing is
+written.
+
+### 15. Question: what's `thenu`'s login?
+- **The email:** read from production (read-only) and given in the
+  chat. It's your main address, without a `+`. Not written here, since
+  the repo is public.
+- **The password can't be looked up.** Supabase keeps only a hash of
+  it, and it isn't in the repo or the docs. If it's forgotten, use
+  "Forgot password?" on the login screen, the code flow step 3 just
+  checked.
+
+### 16. Step 5 passed: a real domain-verification email
+**You:** "it works fine", with two remarks: some delays, and the app
+should take you in right after verifying.
+
+**Production (read-only):**
+
+| Time | What |
+|---|---|
+| 21:56:33 | `thenuja_test` creates "Slice 5 test" (`domain_verified`, `gmail.com`) and is its owner |
+| 21:58:41 | `thenu` asks for the email (`request-room-verification`) |
+| 21:59:46 | the link is tapped: verified, and `thenu` is a member in the same second |
+
+- **Step 4's ES256 worry is settled.** `request-room-verification`
+  checks the caller's token at the gateway, and it accepted `thenu`'s
+  ES256 token.
+- **(An aside:** my first two queries named columns that don't exist,
+  `joined_at` and `state`. `room_memberships` has `created_at` and
+  `join_state`. Reading the migration first fixed it.)
+
+**Why the app doesn't take you in after verifying:**
+1. **The link's page is a dead end.** `verify-room-email` answers in
+   plain text, because hosted Supabase serves an Edge Function's HTML as
+   plain text on its default domain (decision-log, 2026-11-10). So it
+   can't have a button back into the app. It ends with "Reopen the
+   Chasien app to see it."
+2. **The app doesn't notice on its own.** `verify-email.tsx` checks the
+   membership only when the screen comes into focus (`useFocusEffect`).
+   Switching from Gmail back to the app doesn't count as a focus change,
+   so the screen stays on "Check your inbox" until it's left and
+   reopened.
+
+**Proposed fix (app only, waiting for your OK):**
+- a `useOnForeground()` hook;
+- the screen re-runs its check when the app comes back to the
+  foreground. That check already sends a member into the Room;
+- no backend change.
+
+**The delays:** asked where they were felt.
+
+### 17. The delay: (c), the page after tapping the link
+**Measured** by requesting the public link with a made-up token. That
+does a single lookup, finds nothing, answers `404`, and writes nothing:
+- **after a quiet spell:** 1.0 s;
+- **warm:** 0.34–0.55 s;
+- it runs in Singapore (`x-sb-edge-region: ap-southeast-1`), next to
+  the database. Cloudflare's edge is Colombo (`CF-Ray …-CMB`).
+
+**What made it slow for you, most likely:**
+- **the function's very first run since it was deployed.** Today's
+  21:59 call was the first real one, so it started from cold;
+- **Gmail opening a browser tab;**
+- **four database calls one after another** for a real verification:
+  look up the token, read the Room, mark it verified, write the
+  membership.
+
+Only the last one is ours to change.
+
+**Found while reading it** (`verify-room-email/index.ts:75-87`):
+- **The two writes are separate, and neither's error is checked.** If
+  the membership write fails, the page still says "You're verified!
+  You've joined …". A second tap then says "Already verified. You're a
+  member", which is false. CLAUDE.md says a multi-step write that must
+  hold together belongs in one database function (an RPC).
+- **The upsert sets `role: 'member'`.** Someone who became a member
+  another way between the email and the tap, and was promoted, would be
+  demoted.
+- **Checked, and not a problem:** Rooms have no ban today, so a re-join
+  through email can't get round one. The only bans are app-wide (Auth
+  refuses sign-in) and in sub-groups.
+
+**Proposed (waiting for your OK):**
+1. The app fix from item 16.
+2. **One database function**, which the Edge Function calls once. It
+   does the lookup, the checks and both writes in one transaction, and
+   leaves an existing role alone. On an error, it reports the error,
+   not a false success. It saves about three round trips, and it needs
+   a migration plus a function deploy to production.
+
+### 18. Both fixes built, and checked on the local stack
+You said: go ahead with both.
+
+**Fix 1, the app: back in the app means into the Room.**
+- **New `mobile/src/hooks/use-on-foreground.ts`:** runs a function
+  each time the app returns to the foreground. It's
+  `AppState.addEventListener('change')`, with the latest function kept
+  in a ref, like `useOnReconnect()`.
+- **`verify-email.tsx`:** on returning, if the screen is the one on
+  display (`useIsFocused()`, which expo-router 57 exports) and a Room
+  has loaded:
+  - one `fetchMyMembership()`;
+  - `approved` → `router.replace` into the Room;
+  - quiet on failure.
+- **Checks:** typecheck and lint clean; the compiler check shows 123
+  components compiled, 0 skipped.
+
+**Fix 2, the backend: the link's page is one transaction.**
+- **Migration `20261201120000_verify_room_email_in_one_transaction.sql`:**
+  `confirm_room_email_verification(p_token)`.
+  - It's SECURITY DEFINER with a pinned `search_path`.
+  - Execute is revoked from `public`, `anon` and `authenticated`, like
+    `hit_rate_limit()`. The service role keeps it.
+  - It locks the request row, makes the old checks in the old order, and
+    does both writes together.
+  - On conflict it sets only `join_state`, so an existing role stays.
+  - It returns `invalid` / `mismatch` / `already` / `expired` /
+    `joined`, plus the Room's name.
+- **`verify-room-email/index.ts`:** one `admin.rpc(...)`. Each outcome
+  maps to the old texts and status codes. On an error it answers `500`,
+  "you haven't joined yet", not a false "joined".
+- **New `supabase/tests/phase11_slice5_suite.js`** (18 checks), added
+  to `run.js` and to the tests README:
+  - **before the migration:** 14 fail (the 4 passes are "nobody got
+    in" checks, trivially true);
+  - **after:** 18 of 18;
+  - **the atomic check:** a trigger made for the test refuses `mara`'s
+    membership. The call reports that error, `mara`'s request stays
+    unverified, and with the trigger gone the same link joins.
+
+**Local stack:**
+- `supabase migration up` applied it.
+- **The Edge Function runtime had stopped** (`Exited (255)`).
+  running-locally.md's fix, `docker start supabase_edge_runtime_chasien`,
+  brought it back.
+- **`node supabase/tests/run.js --live`: 555 of 555** (537 before, plus
+  18). That includes `phase10_slice6_live.js` opening a real link
+  through the new function. The data before and after matches.
+
+**Production:**
+- `supabase db push --remote --dry-run` lists only `20261201120000`, no
+  seeds.
+- Waiting for your explicit OK on the two production writes.
+
+### 19. Both on production
+**You said:** "yes, push the migration and deploy verify-room-email to
+production".
+1. **`supabase db push --remote --yes`:** applied `20261201120000`.
+   Read-only afterwards:
+   - 92 migrations, the newest `20261201120000`;
+   - the function is SECURITY DEFINER with `search_path=public`;
+   - `service_role` can run it, `authenticated` and `anon` can't.
+2. **`supabase functions deploy verify-room-email --use-api --remote
+   --yes`:** only that function. Checked over HTTPS, writing nothing:
+   - no token: `400` "Missing verification link.", `text/plain`, still
+     public;
+   - a made-up token: `404` "This verification link is invalid.", in
+     0.90 s cold and 0.36 s warm. That answer came through the new
+     database function. A failed call would have been `500`.
+3. **The app on the A14** restarted (`am force-stop`, then the dev
+   client link), so it loads fix 1 from Metro.
+
+### 20. Both fixes work on the phone, and the docs
+**You:** "works fine". Production (read-only) confirms it:
+- `thenu`'s membership was re-created at 22:16:58, which shows the
+  leave went through `room-membership`;
+- the request was verified at the same second, through the new
+  function;
+- `thenu` has a seat in General, and the member count is 2.
+
+**Docs updated:**
+- **`docs/decision-log.md`:** a new top entry, "2026-12-01 — Phase 11
+  slice 5, first half".
+- **`docs/architecture.md`:** the public function's writes are one
+  transaction.
+- **`docs/roadmap.md`:**
+  - "Where Phase 11 stands" is updated;
+  - slice 3 is ticked;
+  - a slice 5 note;
+  - four of the original items ticked: the functions and app admin,
+    the email provider for `request-room-verification`, the app's
+    hosted settings, and Phase 2 on the hosted project.
+- **`docs/hosting.md`:**
+  - step 6 is done (by handle, so no email address in the command);
+  - notes under "Checking it".
+- **`supabase/tests/README.md`:** the new suite, and 555 checks.
+
+**Ready for step 6:**
+- the phone's push token belongs to `thenu` (refreshed 22:16:04);
+- Metro also serves the web app at `http://localhost:8081`, with the
+  same hosted settings.
+
+### 21. Step 6: the chat push works; the mention isn't on production
+**You:** "all notification arrives roughly take 2 seconds".
+
+**Production (read-only):**
+- **One message:** `thenuja_test`, 22:23:22.
+- **One Edge Function call from the database at 22:23:22, status
+  `200`.** That's `notify-new-message`, so the chat push went
+  trigger → `call_edge_function()` (Vault) → Edge Function → Expo → FCM
+  → phone, in about 2 s.
+- **The other calls in the last two hours,** at 20:30 and 21:30, are
+  the hourly story cleanup (`200`).
+- **But:** 0 posts, 0 comments, 0 notifications on all of production.
+  So the post with `@thenu` wasn't saved, and the activity path
+  (`notifications` → `notify-activity`) hasn't run.
+- **Metro's log shows no error from the web app.**
+- **(Aside:** a third wrong guess at a column, `recipient_id`; the
+  table has `user_id`. Read the migration first.)
+
+### 22. Step 6 passed (both push paths), and step 7 (the scheduled jobs)
+**You:** "i created a poll and it works fine". The earlier check had
+simply run before it.
+
+**Production (read-only):**
+- one post, a poll with 2 options, by `thenuja_test` at 22:25:51;
+- in the same second, a `new_post` notification for `thenu`;
+- and an Edge Function call returning `200`, which is `notify-activity`.
+
+| Path | Function | When | Result |
+|---|---|---|---|
+| chat | `notify-new-message` | 22:23:22 | `200`, on the phone in about 2 s |
+| activity | `notify-activity` | 22:25:51 | `200`, on the phone in about 2 s |
+
+Mentions and replies go through the same `notify-activity`.
+
+**Step 7 (`cron.job_run_details`):** all four jobs are active, with
+1,003 runs since 2026-11-11 and 0 failures:
+
+| Job | Runs | Last run |
+|---|---|---|
+| `cleanup-expired-stories-hourly` | 481 | 21:30 today |
+| `cleanup-unused-media-daily` | 20 | 09:30 today |
+| `purge-old-notifications-daily` | 20 | 09:00 today |
+| `purge-rate-limit-counters-hourly` | 482 | 22:15 today |
+
+- **"succeeded" only means the SQL ran.** The two jobs that call an
+  Edge Function hand the request to `pg_net`. The story job's calls at
+  20:30 and 21:30 answered `200`.
+- **The media job's answer is gone:** `pg_net` keeps responses only for
+  hours.
+
+### 23. Where the backups go: "a drive"
+**You said:** keep the backups in a drive.
+
+**Checked:**
+- **This laptop's drives:** `C:`, plus `M:`, a mapped network share on
+  an organisation's file server. Not a place for a database dump with
+  people's email addresses in it.
+- **Google Drive for desktop:** not installed or running.
+- **Claude's Google Drive connector:** not signed in for this session.
+
+**So the plan:**
+1. Claude writes the dump to a folder outside the repo.
+2. You upload it at drive.google.com.
+3. The laptop copy is deleted.
+
+Waiting for you to confirm that's what "a drive" means.
+
+**Cleanup not done yet.** Production (read-only) still has both
+accounts, 1 Room, 1 post and 1 message.
+
+### 24. Step 9 (cleanup) and step 8 (the first backup)
+**Cleanup:** you said "done". Production (read-only) shows:
+- one account, `thenu`, still the app admin;
+- 0 Rooms, memberships, conversations, posts, polls, messages,
+  notifications, verification requests and files;
+- 1 push token, the phone's, owned by `thenu`.
+
+So the first account deletion on production worked. The
+`delete-account` Edge Function took the test Room with it, because
+`thenu` had left first.
+
+**The backup:**
+- **Where:** not `M:`, and not Documents. **Documents is redirected
+  into an organisation's OneDrive**, so a file there would sync to the
+  employer's cloud. It went to a dated folder in the home folder
+  instead: outside the repo, outside OneDrive, and temporary until
+  uploaded to your Google Drive.
+- **No password needed:** `--remote` made a temporary login role.
+- **The first data dump held `thenu`'s live session and refresh token.**
+  A refresh token signs in as that person, so it was dumped again with
+  `-x auth.sessions -x auth.refresh_tokens -x auth.mfa_amr_claims`. A
+  restore doesn't need them; people sign in again.
+- **What's in it:**
+  - `roles.sql`: no passwords;
+  - `schema.sql`: 29 tables, 76 functions and 56 policies, including
+    today's `confirm_room_email_verification`;
+  - `data.sql`: `auth.users` 1, `auth.identities` 1, `profiles` 1,
+    `app_admins` 1, `blocked_terms` 52, `push_tokens` 1,
+    `rate_limit_counters` 3, `storage.buckets` 5;
+  - `README.txt`: what's in it, what isn't (Storage files, Vault, the
+    function secrets), and the `psql` restore command from Supabase's
+    docs.
+- **`pg_dump` warned** about circular foreign keys on `messages` and
+  `comments` (replies), which is why the restore needs
+  `session_replication_role = replica`.
+- **`docs/hosting.md` step 9** now has the commands and these traps.
+
+### 25. Backup uploaded; the app stays on production
+- **You uploaded the backup folder to Google Drive.** The laptop copy
+  (the four files and two folders Claude made, listed before deleting)
+  is deleted, so the only copy is in your Drive.
+- **You chose: keep the app pointed at production.**
+  `mobile/.env.development.local` stays. What that means:
+  - anything done in the app now writes real rows on production;
+  - a feature that needs a new migration breaks the app until that
+    migration is pushed to production, which needs your OK each time;
+  - `run.js` still checks only the local stack.
+- **You asked what the "exit condition" means.** Explained in the chat:
+  - it's Phase 11's finish line in the roadmap: a stranger can sign up
+    for real;
+  - everything has been shown except one part: every code email so far
+    went to your own Gmail;
+  - an email to someone else's inbox, especially Outlook, Yahoo or a
+    university address, could land in spam.
+
+### 26. Slice 5 done; the friend sign-up put off
+**You said:** do the friend sign-up later. You asked whether "phase 05"
+is finished.
+
+**Answer:** slice 5 is done, apart from that one check.
+- **Done:** the app on production, the auth checks, the domain email,
+  push, the cron jobs, the backup, and the cleanup.
+- **Phase 11 itself isn't closed yet:**
+  - slice 6 (R2) is left;
+  - the put-off check is now an open item after slice 6 in
+    `docs/roadmap.md`, so it isn't forgotten. That's a sign-up with
+    someone else's email, ideally a university address: does the code
+    arrive, and in the inbox or spam?
+- **`docs/roadmap.md` updated:** slice 5 ticked, and "Where Phase 11
+  stands" now says slice 6 is next.
+
+**Pronouns fixed.** Two places guessed at a pronoun where a name
+belongs:
+- the roadmap said "he" for you;
+- the new suite's labels used "his/he/her" for the seed accounts.
+
+Both now use names. The suite still passes, 18 of 18.
+
+### 27. The university's email, and what it means for sign-up email
+**You shared** your IIT address, to show the format. The address itself
+isn't written here (the repo is public). Two public DNS lookups:
+
+**`iit.ac.lk`'s mail servers (MX)** are all Google's
+(`ASPMX.L.GOOGLE.COM` and its alternates). So IIT runs on Google
+Workspace.
+- An email to an IIT address goes through the same filtering as the
+  Gmail inbox that has received every code so far.
+- That makes IIT students, the first audience, the low-risk case.
+- Outlook and Yahoo are the untested ones.
+
+**`chasien.com`'s sender records:**
+- **SPF on `send.chasien.com`:** Resend's sending servers.
+- **SPF on the root:** Namecheap's mail forwarding.
+- **DKIM at `resend._domainkey`:** present.
+- **DMARC:** `p=none`, which reports but doesn't instruct anyone to
+  reject.
+
+That's all three of the records Gmail's sender rules ask for.
+Tightening DMARC later (`p=quarantine`) makes forged mail claiming to
+be from `chasien.com` easier to reject. Not urgent.
+
+**For domain-verified Rooms:** student addresses are on `iit.ac.lk`
+itself, not a subdomain. The check compares exactly the part after the
+`@` (`request-room-verification` and `confirm_room_email_verification()`),
+so a Room requiring `iit.ac.lk` admits them. An address on a subdomain
+wouldn't match.
+
+**`docs/roadmap.md`:** the open item now notes this.
+
 ### What's next
-You choose where building restarts. Suggested: finish Phase 11 slice 5.
+- Optional: sign up with your own IIT address, to see the code land in
+  the inbox or in spam, then delete that account.
+- Commit slice 5? Waiting for your OK.
+- Then slice 6: Cloudflare R2. It needs your Cloudflare account, so
+  plan it first.
 
 ---
 

@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import Icon from '@/components/Icon';
 import LoadError from '@/components/LoadError';
 import { Fonts, MaxContentWidth, Radius, Spacing, type ThemeColors } from '@/constants/theme';
 import { useFocusHighlight } from '@/hooks/use-focus-highlight';
+import { useOnForeground } from '@/hooks/use-on-foreground';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { fetchMyVerificationStatus, requestRoomVerification, type VerificationStatus } from '@/lib/domainVerification';
@@ -76,6 +77,25 @@ export default function VerifyEmail() {
   useFocusEffect(load);
   useOnReconnect(() => {
     if (room === 'loading') load();
+  });
+
+  // The link is tapped in a mail app, and switching back to Chasien isn't a
+  // focus change, so the screen above wouldn't look again: it kept saying
+  // "Check your inbox" after the person had joined (found 2026-12-01, on
+  // the hosted project). On the way back, check the membership once and go
+  // into the Room. Quiet on failure: the screen already says what to do,
+  // and opening it again checks again. Only on the screen on display, so
+  // one further down the stack can't navigate.
+  const isFocused = useIsFocused();
+  useOnForeground(() => {
+    if (!isFocused || !userId || room === 'loading' || !room) return;
+    fetchMyMembership(room.id, userId)
+      .then((membership) => {
+        if (membership?.join_state === 'approved') {
+          router.replace({ pathname: '/c/[communityId]', params: { communityId } });
+        }
+      })
+      .catch(() => {});
   });
 
   if (!session) return null;

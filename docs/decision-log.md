@@ -7,6 +7,92 @@ we're doing now, this file says how we got there.
 
 ---
 
+## 2026-12-01 — Phase 11 slice 5, first half: the app on production, and a verification link in one transaction
+
+The A14 ran the app against the hosted project for the first time, through
+`mobile/.env.development.local` (hosting.md step 8). Checked against
+production, with a second account (`thenuja_test`, a Gmail `+` address, so
+the code lands in Thenuja's own inbox):
+
+- **The app admin** (hosting.md step 6): `thenu` inserted into
+  `app_admins`. Slice 3 is complete.
+- **Sign-up, log in and out, and reset, by code, on the phone.** The code
+  email arrived and was typed in within 37 s of signing up.
+- **Phase 2's token checks, over the API** (16 of 16). The script ran in
+  Thenuja's own terminal, so no password passed through Claude; it
+  refused any address without a `+`.
+  - a wrong password is refused;
+  - refresh works;
+  - edited tokens are refused by Auth (`403 bad_jwt`) and the database
+    (`401 PGRST301`): `role` changed to `service_role`, another user's
+    id, a replaced signature, an unsigned `alg: none` token, and
+    garbage;
+  - after log-out, the refresh token is refused.
+- **A real domain-verification email, and its link** (Room "Slice 5
+  test", `domain_verified`, `gmail.com`).
+
+Two things learned:
+
+- **Production signs tokens with ES256** (asymmetric signing keys); the
+  local stack uses HS256. The Edge Function gateway's `verify_jwt` check
+  accepts the ES256 tokens: `request-room-verification` ran for a real
+  user. After log-out, Auth now refuses the old access token
+  (`403 session_not_found`), while the database accepts it until it
+  expires (an hour), as Phase 2 found.
+- **Auth's audit log isn't written to the hosted database**
+  (`auth.audit_log_entries` is empty), so sign-ins can't be checked
+  there.
+
+Two fixes, from Thenuja's test:
+
+1. **After verifying, the app stayed on "Check your inbox".** The link's
+   page can't link back into the app: it's plain text, because hosted
+   Supabase serves an Edge Function's HTML as plain text
+   (2026-11-10). And `verify-email.tsx` only checked the membership on
+   navigation focus, which returning from the mail app isn't. Now
+   `useOnForeground()` (new, `hooks/use-on-foreground.ts`, AppState)
+   re-checks the membership on the way back, only while the screen is
+   the one on display, and goes into the Room. Considered and left out:
+   - re-checking every few seconds, which covers a link opened on
+     another device but costs a query every few seconds per waiting
+     person;
+   - a link that opens the app directly, which needs Android App Links,
+     a page at `chasien.com` and a native build. Phase 12 is where
+     `chasien.com` pages are planned.
+2. **`verify-room-email` made four calls in a row, its two writes
+   separate and unchecked.** A failed membership write still answered
+   "You've joined", and the next tap said "Already verified. You're a
+   member", both untrue. It also overwrote the role with `member`.
+   - Now `confirm_room_email_verification()` (`20261201120000`) does the
+     lookup, the checks and both writes in one transaction. It locks
+     the request row, so two taps can't both write, and leaves an
+     existing role alone.
+   - The page calls it once, and on an error says "you haven't joined
+     yet".
+   - SECURITY DEFINER, `search_path` pinned, no grant to the app's
+     roles (the service role calls it, like `hit_rate_limit()`).
+   - It also saves three round trips. Most of the wait Thenuja felt is
+     outside our code: Gmail opening a tab, and the first run of a
+     just-deployed function. Measured with a made-up token: 0.34–0.55 s
+     warm, about 1 s after a quiet spell, in `ap-southeast-1`.
+
+Checked with `phase11_slice5_suite.js` (18 checks: 14 fail before the
+migration, 18 pass after; one uses a temporary trigger to refuse the
+membership write, and the request stays unverified). The full re-check
+`run.js --live`: 555 of 555. Pushed to production
+(`db push --remote`, then `functions deploy verify-room-email`), then
+on the A14:
+- `thenu` left the Room and verified again;
+- after tapping the link, switching back landed in the Room;
+- production shows the new membership (22:16:58), a seat in General,
+  and a member count of 2.
+
+**Revisit** the every-few-seconds re-check if people verify on a laptop
+and wait on the phone, and the direct link once `chasien.com` hosts
+pages.
+
+---
+
 ## 2026-11-26 — Every function pins its search_path, a keep-alive, and two fixes from the phone
 
 Two Phase 11 loose ends built on the new laptop, plus what testing them

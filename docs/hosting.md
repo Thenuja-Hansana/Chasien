@@ -180,7 +180,7 @@ by itself.
 
 Minimum password length stays 6; no signup captcha for the private beta.
 
-## 6. Make yourself an app admin *(not yet done)*
+## 6. Make yourself an app admin — done 2026-12-01
 
 Sign up in the app against the hosted project (done 2026-11-11: handle
 `thenu`, the only account), then:
@@ -188,6 +188,12 @@ Sign up in the app against the hosted project (done 2026-11-11: handle
 insert into app_admins (user_id) select id from auth.users where email = '<your email>';
 ```
 Without this, reports reach nobody.
+
+Done 2026-12-01 by handle, so no email address is typed into a command:
+```bash
+npx supabase db query --remote --yes "insert into public.app_admins (user_id) select id from public.profiles where handle = 'thenu' on conflict (user_id) do nothing"
+```
+Read back with `db query --remote --read-only`: one row, `thenu`.
 
 ## 7. Real email: Resend — done 2026-11-11
 
@@ -242,7 +248,7 @@ baked into the bundle. The phone then reaches the project over its own
 internet, so it needs Wi-Fi or data; `adb reverse` is only for Metro's
 8081.
 
-## 9. Keeping it alive, and backed up *(keep-alive done 2026-11-26; backups not yet done)*
+## 9. Keeping it alive, and backed up *(keep-alive done 2026-11-26; first backup 2026-12-01)*
 
 - A free project pauses after about a week without activity.
   `.github/workflows/keep-alive.yml` makes one request a day (03:17 UTC):
@@ -269,6 +275,32 @@ internet, so it needs Wi-Fi or data; `adb reverse` is only for Metro's
 - Free-tier backups are limited: take a `supabase db dump` regularly once
   real data exists, and keep it off this laptop.
 
+  The first was taken 2026-12-01 and is kept in Thenuja's Google Drive
+  (uploaded by hand; the laptop copy deleted afterwards). No
+  password is needed: `--remote` makes a temporary login role, as `db
+  push` does. Docker must be running (`pg_dump` runs in a container).
+  From the repo root, into a dated folder **outside the repo**:
+  ```bash
+  supabase db dump --remote --role-only -f <folder>/roles.sql
+  supabase db dump --remote -f <folder>/schema.sql
+  supabase db dump --remote --data-only --use-copy \
+    -x auth.sessions -x auth.refresh_tokens -x auth.mfa_amr_claims \
+    -f <folder>/data.sql
+  ```
+  - **The `-x` flags matter.** Without them, `data.sql` carries live
+    logins: a refresh token in it signs in as that person.
+  - **`data.sql` still holds every email address and password hash.**
+    Never put it in the repo (it's public), and keep it out of a folder
+    that syncs somewhere that isn't yours. A Windows Documents folder
+    can be redirected into a work OneDrive, so check where it points
+    first.
+  - **`pg_dump` warns** about circular foreign keys on `messages` and
+    `comments` (replies point at their own table). Restoring needs
+    `SET session_replication_role = replica` before `data.sql`. The
+    README written into the backup folder has the full `psql` command.
+  - **Not in a dump:** Storage files, Vault values, function secrets.
+    The functions and the cron jobs come from the repo.
+
 ---
 
 ## Checking it
@@ -281,3 +313,9 @@ internet, so it needs Wi-Fi or data; `adb reverse` is only for Metro's
   code → log in → refresh → log out → a tampered token refused), a push
   arriving on the phone, a domain-verification email arriving and its link
   joining, and the cleanup jobs' runs in `cron.job_run_details`.
+  *(2026-12-01: the auth checks and the domain-verification email pass.
+  Use a second account with a Gmail `+` address, so its email lands in
+  your own inbox. For the token checks, run the script in your own
+  terminal, so the password never leaves it. Auth's audit log isn't
+  written to the hosted database, so sign-ins can't be read back there.
+  Production signs tokens with ES256, the local stack with HS256.)*
