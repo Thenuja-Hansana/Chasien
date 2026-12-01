@@ -1331,7 +1331,11 @@ down in `docs/hosting.md` as it's done.
       filtering as the Gmail that already works. Students' addresses are
       on `iit.ac.lk` itself, not a subdomain, so a Room requiring
       `iit.ac.lk` admits them. An Outlook or Yahoo address is the
-      untested case.)*
+      untested case.)* *(Later on 2026-12-01: Thenuja signed up with
+      their own IIT address. The code landed in the inbox, not spam, and
+      was typed in 18 s after signing up. That account, `thenuja`, is
+      kept. Still open: someone else's address, ideally Outlook or
+      Yahoo.)*
 
 The checklist below is the original list; each slice says which of its
 items it closes.
@@ -1436,13 +1440,22 @@ items it closes.
         migrations, and come across with them. Check them once in the
         dashboard: 25 MB for posts and stories. *(2026-11-11: checked
         read-only after the push.)*
-- [ ] Plan for the free tier's realities:
+- [x] Plan for the free tier's realities:
       - A free project **pauses after about a week without activity**,
         and the app stops working until it's unpaused.
       - Backups on the free tier are limited. Take your own periodic
         `supabase db dump` once real data exists.
 
       Check the current terms, since these limits change
+      *(2026-12-01, slice 5:*
+      - *Pausing is handled by the keep-alive (2026-11-26), whatever the
+        exact number of days.*
+      - *Backups: hosting.md step 9 has the commands; the first one is
+        in Thenuja's Google Drive.*
+      - *"Periodic" is a habit, not a job, since a dump holds people's
+        emails and shouldn't sit in a GitHub runner. Suggested: monthly,
+        and before every migration pushed to production.*
+      - *The terms weren't re-read today.)*
 - [x] A real `mobile/.env` (not `.env.local`) pointing at the hosted
       project's URL + anon key, kept out of git the same way
       `.env.local` is *(2026-12-01: `mobile/.env.development.local`,

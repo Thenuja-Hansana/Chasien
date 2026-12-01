@@ -680,10 +680,83 @@ wouldn't match.
 
 **`docs/roadmap.md`:** the open item now notes this.
 
+### 28. Committed slice 5
+- **Commit `50c8550`,** "Phase 11 slice 5: the app on production, and a
+  verification link in one transaction".
+- **12 files:**
+  - the hook and the screen;
+  - the migration and the Edge Function;
+  - the suite, `run.js` and the tests README;
+  - four docs, and this journal.
+- **No co-author line. Not pushed.** `main` is 1 ahead of
+  `origin/main`.
+- **Scanned first:** no keys, real email addresses, user names or work
+  details. `mobile/.env.development.local` (it holds the anon key)
+  stays ignored.
+
+### 29. Question: is anything left in slice 5?
+**No.** Checked against the roadmap's unticked Phase 11 items rather
+than from memory. Three were open:
+- **slice 6 (R2), and the R2 bucket:** slice 6's;
+- **the sign-up with someone else's email:** put off by you, an open
+  item;
+- **"Plan for the free tier's realities"** (pausing, backups): this one
+  was slice 5's, done but never ticked.
+  - Ticked now. The keep-alive handles pausing, and hosting.md step 9
+    has the backups.
+  - "Periodic" backups are a habit, not a scheduled job, since a dump
+    holds people's emails. Suggested: monthly, and before every
+    migration pushed to production.
+  - The pause terms weren't re-read.
+
+### 30. Signed up with the IIT address; "no Rooms in Explore"
+**You:** logged in with the student email, but Explore shows no Rooms.
+
+**Production (read-only, email domains only):**
+- a new account, handle `thenuja`, `iit.ac.lk`;
+- created at 22:46:40, code confirmed at 22:46:58. The code reached the
+  IIT inbox and was typed in within 18 s;
+- **0 Rooms on production.**
+
+**So it isn't a bug.** Explore lists only Rooms that exist. The only
+one, "Slice 5 test", went with the test account in item 24.
+
+**Before creating a Room on production:**
+- it's real, and listed in Explore for everyone (public, request and
+  domain-verified ones);
+- the app has no "delete Room". One goes away only with its owner's
+  account, and only if no member is left to inherit it.
+
+**Asked:** inbox or spam? And keep the `thenuja` account, or not?
+
+**Your answers:**
+- **The IIT code arrived in the inbox,** not spam. So email to a
+  university address works: same Google filtering as Gmail (item 27),
+  and here it is in practice.
+- **Keep `thenuja`.** Production now has two real accounts: `thenu`
+  (Gmail, app admin) and `thenuja` (IIT).
+- **The roadmap's open item** notes this. It stays open for someone
+  else's address, ideally Outlook or Yahoo.
+
+### 31. Everything committed and pushed
+**You said:** commit and push everything, and bring GitHub up to date.
+- **One more commit** holds the last roadmap tick (the free-tier item),
+  the IIT sign-up note, and this journal's items 29–31.
+- **Scanned first:** no keys, real email addresses, user names or work
+  details.
+- **Pushed with `50c8550`,** so `main` = `origin/main`.
+- **No co-author line** on either commit.
+
+**For the other laptop:**
+- its `main` is still on the history from before today's id rewrite;
+- so run `git fetch`, then `git reset --hard origin/main`, not
+  `git pull`, with nothing uncommitted there first (item 5).
+
 ### What's next
-- Optional: sign up with your own IIT address, to see the code land in
-  the inbox or in spam, then delete that account.
-- Commit slice 5? Waiting for your OK.
+- **Slice 6: Cloudflare R2.** Plan it first. It needs your Cloudflare
+  account.
+- **Later:** a sign-up with someone else's email (the roadmap's open
+  item).
 - Then slice 6: Cloudflare R2. It needs your Cloudflare account, so
   plan it first.
 
