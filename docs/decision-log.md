@@ -7,6 +7,43 @@ we're doing now, this file says how we got there.
 
 ---
 
+## 2026-12-02 — Phase 11 closed: sign-up email reaches a Microsoft-hosted inbox too
+
+Phase 11's exit condition: someone not on Thenuja's network, with an
+email address Thenuja doesn't control, signs up, gets a real
+confirmation email and logs in. Every earlier check had used Thenuja's
+own inboxes: Gmail, its `+test` alias, and an IIT address, which is
+Google Workspace.
+
+**The check.** A friend of Thenuja's signed up with a university
+address on `students.nsbm.ac.lk`.
+- **Its mail servers are Microsoft's**
+  (`students-nsbm-ac-lk.mail.protection.outlook.com`): Exchange Online
+  Protection, the filtering an Outlook address meets, and the case
+  still untested.
+- **The code landed in the inbox.** Production: created 16:33:44, code
+  entered 16:34:12, then a sign-in.
+
+So mail from `noreply@chasien.com` (Resend, with SPF, DKIM and DMARC
+`p=none`) gets through both Google's and Microsoft's filtering.
+
+**A first attempt a minute earlier** used `student.nsb.ac.lk`, which
+has no mail servers at all: a typo. Its account stays
+unconfirmed. It can never be confirmed, yet it holds a handle and an
+email address.
+- Supabase doesn't remove unconfirmed sign-ups by itself, and nothing
+  here does yet.
+- **A follow-up worth planning:** a cleanup job for sign-ups left
+  unconfirmed past a few days (CLAUDE.md: what accumulates needs one).
+- The code screen already shows the address the code went to
+  (`confirm-email.tsx`: "We sent a 6-digit code to …"), which is likely
+  how the typo was caught, followed by a second sign-up.
+
+**Phase 11 is done:** slices 1–6 and the exit condition. Next is the
+APK Beta Phase, whose clip cache and autoplay are already built.
+
+---
+
 ## 2026-12-02 — The clip cache and feed autoplay (APK Beta Phase, first item)
 
 The first part of the APK Beta Phase's clip item, built locally:

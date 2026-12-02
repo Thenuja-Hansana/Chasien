@@ -11,10 +11,11 @@ file tracks *progress*, that one tracks *why*. Re-order tasks within a
 phase freely; don't reorder phases without a reason, they're dependency
 -ordered on purpose.
 
-**Current focus (2026-12-02): Phase 11 is done,** apart from one
-put-off check (a sign-up with someone else's email). Next: the APK Beta
-Phase, starting with the clip cache and feed autoplay. What follows is
-the Phase 11 summary from 2026-11-10, kept as written.
+**Current focus (2026-12-02): the APK Beta Phase. Phase 11 is done**,
+its exit condition included (a friend's Outlook-hosted university
+address signed up and logged in). The APK Beta Phase's clip cache and
+feed autoplay are built and on production; clip compression is next.
+What follows is the Phase 11 summary from 2026-11-10, kept as written.
 
 **(2026-11-10) Phase 11 — Production backend & real email.** Phases 0-10
 are done. Phase 10 (Hardening) closed on 2026-11-10
@@ -54,9 +55,10 @@ Supabase project and sends real email from `chasien.com`.
   11 closes.
 - **Slice 6 (R2):** done (2026-12-02). Production's files are on R2,
   behind the `media` Edge Function.
-- **Phase 11 is done,** apart from the put-off sign-up check below the
-  slice list. Next: the APK Beta Phase, starting with the clip cache and
-  autoplay.
+- **Phase 11 is done (2026-12-02),** its exit condition included: a
+  friend's Microsoft-hosted university address got its code and logged
+  in. Next: the APK Beta Phase. Its clip cache and autoplay are built;
+  compression is next.
 
 Day-to-day progress is in `notes/journal.md` (newest day first).
 
@@ -1224,7 +1226,7 @@ Phase 11's. Full write-up: `docs/phase/phase10.md`.)*
 
 ---
 
-## Phase 11 — Production backend & real email
+## Phase 11 — Production backend & real email ✅ done (2026-12-02)
 
 Goal: the backend is real for anyone, not just reachable from this
 machine. Everything through Phase 10 has been verified against
@@ -1421,7 +1423,7 @@ down in `docs/hosting.md` as it's done.
           "delete Room", and `thenuja` is kept.*
         - *Found and fixed in the same test: a tall video in a post drew
           as a narrow column (`PostMediaCarousel.tsx`).)*
-- [ ] The exit condition's last check, put off by Thenuja on 2026-12-01:
+- [x] The exit condition's last check, put off by Thenuja on 2026-12-01:
       sign up with the email address of someone else, ideally a
       university address. Then confirm the code arrived (inbox or spam?),
       log in, and delete the account in the app. Every code email so far
@@ -1437,6 +1439,23 @@ down in `docs/hosting.md` as it's done.
       was typed in 18 s after signing up. That account, `thenuja`, is
       kept. Still open: someone else's address, ideally Outlook or
       Yahoo.)*
+      ***Done 2026-12-02.***
+      - *A friend of Thenuja's signed up with their university
+        address, on `students.nsbm.ac.lk`. Its mail servers are
+        Microsoft's (`…mail.protection.outlook.com`), the untested
+        case.*
+      - *The code reached the friend's inbox. On production the account
+        was created at 16:33:44 and its code entered at 16:34:12, and
+        they logged in.*
+      - *So sign-up email works through Google (Gmail, IIT) and
+        Microsoft (NSBM).*
+      - *A first attempt a minute earlier used `student.nsb.ac.lk`, a
+        typo with no mail servers at all, and never confirmed. See
+        decision-log, 2026-12-02.*
+      - *Both accounts (the friend's and the typo one; no content, no files) were
+        deleted afterwards on Thenuja's word, with one
+        `delete from auth.users` (it cascades the profile and the push
+        token), not in the app. Production: 2 accounts again.*
 
 The checklist below is the original list; each slice says which of its
 items it closes.

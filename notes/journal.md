@@ -746,6 +746,89 @@ with the data before and after the same.
    - Metro restarted with `--clear`, loading `.env.development.local`
      first. The bundle built in 37 s.
 3. **One commit, no co-author line, pushed.** Scanned first.
+   - It's `932a7d1`.
+   - `mobile-ci` on it passed: `npm ci`, lint, typecheck, compiler.
+
+**You asked why the exit-condition item isn't ticked.** Its check is a
+sign-up with an address you don't control. Every one so far used your
+own: your Gmail, its `+test` alias, your IIT address. Outlook and Yahoo
+are untested.
+- **Two ways to close it:** do the check with a friend's address, or
+  accept the risk and tick it with "Outlook/Yahoo untested" noted.
+- Asked which.
+
+### 26. Phase 11 closed: a friend's Outlook-hosted inbox got the code
+**You:** a friend signed up with their own address; the email reached
+their inbox, and they logged in.
+
+**Production (read-only, email domains only):**
+
+| Account | Domain | Created | Code entered |
+|---|---|---|---|
+| the friend's account | `students.nsbm.ac.lk` | 16:33:44 | 16:34:12 |
+| the typo account | `student.nsb.ac.lk` | 16:32:18 | never |
+
+**MX lookups (public DNS):**
+- `students.nsbm.ac.lk` → `…mail.protection.outlook.com`: Microsoft
+  365, **the untested case, now passed**;
+- `student.nsb.ac.lk` → **no mail servers.** A typo, so that code could
+  never arrive. that account stays unconfirmed.
+
+**Docs:**
+- **`docs/roadmap.md`:**
+  - the exit-condition item ticked;
+  - the Phase 11 heading "✅ done (2026-12-02)";
+  - "Current focus" is now the APK Beta Phase;
+  - "Where Phase 11 stands" updated.
+- **`docs/decision-log.md`:** "Phase 11 closed", noting that unconfirmed
+  sign-ups pile up with no cleanup job.
+  - My first wording also suggested showing the address on the code
+    screen. `confirm-email.tsx` already does ("We sent a 6-digit code
+    to …"), so that was removed.
+
+### 27. Question: what's left to do now?
+**Answered from the roadmap's open items:**
+- APK Beta Phase: 10;
+- Business & legal track: 16 (5 in part A);
+- Phase 12: 22;
+- Phase 13: 5;
+- plus one old item each in the Bones Phase (image variants, blocked
+  on a paid feature) and Phase 2.
+
+The list, in the order suggested, is in the chat.
+
+### 28. The two test accounts deleted, and Phase 11 committed
+**You said:** "delete those unwanted accounts from production and
+commit and push phase 11 work. can you try again". Taken as both test
+accounts from the friend check: the typo account and the friend's account,
+which the check's own steps say to delete afterwards.
+
+**Read-only first:** neither had memberships, Rooms, posts, messages,
+stories or files. The friend's account had 1 push token: the friend signed in on
+your A14.
+
+**`supabase db query --remote --yes`:** `delete from auth.users where
+id in (select id from public.profiles where handle in (<the two handles>))`. It returned the two email domains. The Auth user's
+deletion cascades the profile and the push token. There was no content,
+so `delete_account_data()` wasn't needed.
+
+**Read-only after:**
+- 2 accounts, `thenu` (app admin) and `thenuja`;
+- no leftover profiles;
+- **0 push tokens.** The A14's registration went with the friend's account, so sign
+  in on the phone again and it re-registers.
+
+**The roadmap item** notes the deletion.
+
+**Committed and pushed:** the Phase 11 docs and this journal.
+
+### What's next
+- **You:** sign in on the A14 again (push re-registers).
+- **A `docs/phase/phase11.md` write-up,** as every finished phase has
+  one.
+- **Then:** the APK Beta Phase, starting with clip compression (its own
+  plan). Decide on a personal or organisation account soon (the D-U-N-S
+  number can take 30 days).
 
 ### What's next
 - **Optional:** on production, open the "Test" Room and check a clip
