@@ -307,7 +307,10 @@ function ClipSlide({
 }
 
 function ClipVideo({ uri, playing }: { uri: string; playing: boolean }) {
-  const player = useVideoPlayer(uri, (p) => {
+  // Cached on the phone: the same URL all day (presignStableRead()), so a
+  // clip already watched in the feed, or on a previous loop, isn't
+  // downloaded again (lib/video-cache.ts).
+  const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = true;
     p.bufferOptions = VIDEO_BUFFER_OPTIONS;
   });

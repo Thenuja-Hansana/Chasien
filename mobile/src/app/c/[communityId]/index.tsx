@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Link, router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View, type ViewToken } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import Avatar from '@/components/Avatar';
@@ -15,6 +15,7 @@ import PostCardSkeleton from '@/components/PostCardSkeleton';
 import PostFab, { FAB_SIZE } from '@/components/PostFab';
 import TabBar from '@/components/TabBar';
 import { Fonts, MaxContentWidth, Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppActive } from '@/hooks/use-app-active';
 import { useTabBarClearance } from '@/hooks/use-tab-bar-clearance';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
@@ -28,6 +29,13 @@ import { FEED_PAGE_SIZE, deletePost, fetchPost, fetchRoomFeed, hidePost, removeM
 import { fetchActiveStories, type Story } from '@/lib/stories';
 
 type LoadState = { room: Room | null; membership: Membership | null } | 'loading';
+
+/**
+ * The feed's autoplay follows the post that's mostly on screen: at least
+ * 60% of it showing. Module-level, so FlatList gets the same object every
+ * render (it can't take a new one on the fly).
+ */
+const FEED_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 60 };
 
 // One ring per author, not one per story — fetchActiveStories() returns
 // every active story, so an author with two up would otherwise get two
@@ -69,6 +77,20 @@ export default function RoomHome() {
   const likesSheetRef = useRef<LikesSheetHandle>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Feed autoplay (APK Beta Phase, the clip item): only the post mostly on
+  // screen plays its video, and nothing plays while this screen is covered
+  // (the clips viewer, a post's screen, another tab) or the app is in the
+  // background. The topmost post that's at least 60% visible wins.
+  const [visiblePostId, setVisiblePostId] = useState<string | null>(null);
+  const isFocused = useIsFocused();
+  const appActive = useAppActive();
+  const playAllowed = isFocused && appActive;
+  // setVisiblePostId never changes identity, so this one stays the same for
+  // FlatList, which can't take a new handler on the fly.
+  const onViewablePostsChanged = useCallback(({ viewableItems }: { viewableItems: ViewToken<FeedPost>[] }) => {
+    setVisiblePostId(viewableItems[0]?.item?.id ?? null);
+  }, []);
 
   // Deliberately not paired with mediaUrls/signing the way posts and
   // messages are — the ring row only ever needs each author's own
@@ -413,6 +435,7 @@ export default function RoomHome() {
       viewerCanModerate={canModerate}
       onOpenComments={() => commentsSheetRef.current?.open(item.id)}
       onOpenLikes={() => likesSheetRef.current?.open(item.id)}
+      autoplay={playAllowed && item.id === visiblePostId}
       onOpenClip={() => router.push({ pathname: '/c/[communityId]/clips', params: { communityId, postId: item.id } })}
       onToggleLike={() => handleToggleLike(item)}
       onVote={(optionId) => handleVote(item, optionId)}
@@ -557,6 +580,8 @@ export default function RoomHome() {
           }
           onEndReached={() => handleLoadMore(room.id)}
           onEndReachedThreshold={0.4}
+          viewabilityConfig={FEED_VIEWABILITY_CONFIG}
+          onViewableItemsChanged={onViewablePostsChanged}
           renderItem={renderPost}
         />
       )}

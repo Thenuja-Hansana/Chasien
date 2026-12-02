@@ -107,6 +107,35 @@ const put = async (url, bytes, type) => (await fetch(url, { method: 'PUT', body:
   const tooMany = await media(tobi, { action: 'sign_read', kind: 'post-media', paths: Array.from({ length: 101 }, () => path) });
   check('more than 100 paths in one request is refused (400)', tooMany.status === 400, short(tooMany));
 
+  console.log('\n== a video\'s read URL is the same all day (the phone\'s video cache keys on it)');
+  // _shared/storage.ts presignStableRead(): signed as of 00:00 UTC today,
+  // for 48 hours, so every request today gets the identical URL. A photo's
+  // stays an hour, signed now (its cache keys on the path instead).
+  const clipBytes = crypto.randomBytes(4000);
+  const clipPath = `${roomId}/${eve.id}/${file()}.mp4`;
+  const clipUp = await media(eve, { action: 'sign_upload', kind: 'post-media', path: clipPath, content_type: 'video/mp4', size: clipBytes.length });
+  await put(clipUp.json.url, clipBytes, 'video/mp4');
+  const first = (await media(eve, { action: 'sign_read', kind: 'post-media', paths: [clipPath] })).json?.urls?.[clipPath];
+  await new Promise((r) => setTimeout(r, 1100)); // a second later, so a URL signed "now" would differ
+  const second = (await media(eve, { action: 'sign_read', kind: 'post-media', paths: [clipPath] })).json?.urls?.[clipPath];
+  const byTobi = (await media(tobi, { action: 'sign_read', kind: 'post-media', paths: [clipPath] })).json?.urls?.[clipPath];
+  check('two requests a second apart get the identical URL', !!first && first === second);
+  check('and so does another member', !!first && first === byTobi);
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const firstUrl = new URL(first);
+  check(
+    'signed as of 00:00 UTC today, for 48 hours',
+    firstUrl.searchParams.get('X-Amz-Date') === `${today}T000000Z` && firstUrl.searchParams.get('X-Amz-Expires') === '172800',
+    `${firstUrl.searchParams.get('X-Amz-Date')} ${firstUrl.searchParams.get('X-Amz-Expires')}`,
+  );
+  const clipGot = Buffer.from(await (await fetch(first)).arrayBuffer());
+  check('and it works: the clip, byte for byte', clipGot.equals(clipBytes), `${clipGot.length} bytes`);
+  const rangeRes = await fetch(first, { headers: { range: 'bytes=0-99' } });
+  check('a range request on it (video seeking) works too', rangeRes.status === 206, `${rangeRes.status}`);
+  check('the outsider still gets no URL for it', Object.keys((await media(outsider, { action: 'sign_read', kind: 'post-media', paths: [clipPath] })).json?.urls ?? {}).length === 0);
+  check('a photo\'s URL still lasts an hour', new URL(url).searchParams.get('X-Amz-Expires') === '3600', new URL(url).searchParams.get('X-Amz-Expires'));
+  await media(eve, { action: 'delete', kind: 'post-media', path: clipPath });
+
   console.log('\n== delete: your own files only');
   const tobiDeletes = await media(tobi, { action: 'delete', kind: 'post-media', path });
   check('tobi can\'t delete eve\'s photo (403)', tobiDeletes.status === 403, short(tobiDeletes));

@@ -54,9 +54,16 @@ export default function PostCard({
   onRemoveTag,
   onTogglePin,
   onBlockAuthor,
+  autoplay,
 }: {
   post: FeedPost;
   viewerId: string;
+  /**
+   * The feed's autoplay (PostMediaCarousel's `autoplay`): true while this is
+   * the post on screen, with the screen and app in front. Undefined where
+   * cards don't autoplay.
+   */
+  autoplay?: boolean;
   /** The viewer's role in this Room — decides whether they can remove someone else's post (lib/moderation.ts's outranks()). */
   viewerRole: RoomRole;
   /** Owner/admin/mod — can pin. Pinning used to live only on the post screen, which the feed no longer opens. */
@@ -156,16 +163,20 @@ export default function PostCard({
         <View style={styles.mediaWrap}>
           {/* Tapping a post no longer opens the post screen. A clip is the
               exception: it opens the full-screen clips viewer, so it's shown
-              without native controls (they'd swallow the tap) and with a
-              play badge saying so. */}
+              without native controls (they'd swallow the tap). Where cards
+              don't autoplay, a play badge says so. In the feed (autoplay
+              set) there's none: the clip plays by itself, a tap in its
+              middle pauses it, and PostMediaCarousel shows ▶ only while
+              it's paused (Thenuja, 2026-12-02). */}
           <PostMediaCarousel
             media={post.media}
             maxHeightFraction={FEED_MEDIA_MAX_HEIGHT_FRACTION}
             onPress={isClip ? onOpenClip : undefined}
             videoControls={!isClip}
             clipFill={isClip}
+            autoplay={autoplay}
           />
-          {isClip && (
+          {isClip && autoplay === undefined && (
             <View style={styles.clipBadge} pointerEvents="none">
               <Icon name="play" size={22} color="#ffffff" />
             </View>

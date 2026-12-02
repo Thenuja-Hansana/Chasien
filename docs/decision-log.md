@@ -7,6 +7,82 @@ we're doing now, this file says how we got there.
 
 ---
 
+## 2026-12-02 — The clip cache and feed autoplay (APK Beta Phase, first item)
+
+The first part of the APK Beta Phase's clip item, built locally:
+autoplay together with the cache (Thenuja's option A). Compression is
+split off: it needs a new native library and a new dev client.
+
+**Why a cache needed stable URLs.** expo-video 57 caches with
+`useCaching: true`, but it has no cache-key option. Read in its native
+source:
+- **Android:** `CacheDataSource` with no key factory, so the key is the
+  full URL.
+- **iOS:** the cache file is a SHA-256 of the full URL.
+
+A presigned URL signed again has a new date and signature, so it's a
+new cache entry. So were the feed and the clips viewer, and every
+reload.
+
+**Decided (Thenuja: 1a, 2a, 3a):**
+1. **A video's read URL is the same all day.**
+   - `presignStableRead()` (`_shared/storage.ts`) signs as of 00:00 UTC
+     for 48 hours, using `aws4fetch`'s `datetime`;
+   - `media`'s `sign_read` uses it for `.mp4`;
+   - photos and voice notes keep 1-hour URLs (photos cache by path
+     already).
+   - **The cost:** a copied video URL works for up to 48 hours instead
+     of 1. Only callers `media_access()` allows are given one, and a
+     member could screen-record anyway.
+   - Considered instead: 6 h / 12 h, or keeping 1 h (only loops saved).
+2. **Autoplay in the feed, for clips and videos in posts.**
+   - The topmost post at least 60% visible plays.
+   - Only while the screen is focused and the app is active.
+   - Looping, muted by default (one in-memory setting,
+     `lib/feed-sound.ts`), with `audioMixingMode: 'auto'` so other apps'
+     audio carries on.
+   - Videos in regular posts keep native controls.
+3. **A 512 MB video cache** (`lib/video-cache.ts`), set as the root
+   layout module loads, before any player exists. expo-video only
+   accepts the size then. The default is 1 GB.
+
+**Changed from Thenuja's test of it:**
+- **The ▶ "tap to play" badge** showed until autoplay started. It's
+  gone from the feed (kept where cards don't autoplay).
+- **A tap in the middle third of a clip pauses and resumes it** in the
+  feed, with ▶ only while paused. Anywhere else opens the clips viewer.
+- **The pause is forgotten** when the post leaves the screen.
+
+**A compiler refusal.** `player.muted = …` in an effect failed
+`react-hooks/immutability`, which would leave the carousel uncompiled.
+The player is a handle to a native object, set by property like a DOM
+node, so the assignment moved to a module-level `setPlayerMuted()`.
+
+**Checked:**
+- **On the A14 against the local stack,** counting storage's own
+  request log for mara's 11.8 MB clip:
+  - one download at 10:36:13 (three requests: the start, the MP4's
+    index, which sits at the end of the file, and the rest);
+  - then **none** through 10:45:38, while it looped in the feed, was
+    scrolled away and back, was opened in the clips viewer, the app
+    went to the background, and the app was closed and reopened;
+  - meanwhile the app signed URLs 11 times, all identical for the clip.
+- **`phase11_slice6_live.js`:** 40 (+7: the identical URL, its date and
+  lifetime, the bytes, a range request, the outsider, a photo's 1 h).
+- **`run.js --live`:** 662 of 662.
+- **App checks:** typecheck and lint clean; the compiler shows 127
+  components, 0 skipped.
+
+**Not yet:** the `media` function on production (it needs a deploy).
+Until then, the hosted project hands out 1-hour video URLs, and the
+cache only saves loops.
+
+**Noticed for compression:** the test clip's index is at the end of
+the file, which costs the player an extra request before it can start.
+Compressed files should be written with it at the start ("faststart").
+
+---
+
 ## 2026-12-02 — Slice 6.4: production on R2, and Phase 11's slices done
 
 **The three production writes** (Thenuja's OK: "do the three production

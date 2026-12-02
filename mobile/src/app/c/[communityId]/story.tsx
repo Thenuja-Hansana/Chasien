@@ -423,7 +423,9 @@ function groupByAuthor(stories: Story[]): [string, Story[]][] {
  * for a smooth-looking progress bar without flooding re-renders.
  */
 function StoryVideo({ uri, onProgress, onEnd }: { uri: string; onProgress: (fraction: number) => void; onEnd: () => void }) {
-  const player = useVideoPlayer(uri, (p) => {
+  // Cached on the phone (lib/video-cache.ts): watching a story again, or
+  // going back to it, doesn't download it again that day.
+  const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.timeUpdateEventInterval = 0.1;
     p.play();
   });

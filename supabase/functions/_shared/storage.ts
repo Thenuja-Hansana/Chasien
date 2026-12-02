@@ -44,6 +44,17 @@ export const isKind = (value: unknown): value is Kind => typeof value === 'strin
 export const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 /** Same as the app's SIGNED_URL_TTL_SECONDS: long enough to scroll a list, short enough that a leaked URL dies quickly. */
 export const READ_URL_TTL_SECONDS = 60 * 60;
+/**
+ * A video's read URL is the same all day, so the phone's video cache
+ * (expo-video `useCaching`, keyed by the full URL on Android and by its
+ * hash on iOS) finds it again: in the feed, the clips viewer and the
+ * stories, on every loop and every reload that day. It's signed as of the
+ * start of the day (UTC) and works for 48 hours from then, so a URL handed
+ * out late in the day still has at least a day left. Thenuja's choice,
+ * 2026-12-02 (decision-log): the price is that a copied video URL works
+ * for up to 48 hours instead of one.
+ */
+export const STABLE_READ_TTL_SECONDS = 48 * 60 * 60;
 
 const LOCAL_SUPABASE_URL = 'http://kong:8000';
 const LOCAL = {
@@ -86,7 +97,14 @@ export const objectKey = (kind: Kind, path: string) => `${kind}/${path}`;
 const objectUrl = (base: string, bucket: string, key: string) =>
   `${base}/${bucket}/${key.split('/').map(encodeURIComponent).join('/')}`;
 
-async function presign(method: 'GET' | 'PUT', key: string, ttlSeconds: number, headers: Record<string, string> = {}) {
+async function presign(
+  method: 'GET' | 'PUT',
+  key: string,
+  ttlSeconds: number,
+  headers: Record<string, string> = {},
+  /** Sign as of this moment (`YYYYMMDDTHHMMSSZ`) instead of now; see presignStableRead(). */
+  datetime?: string,
+) {
   const c = config();
   const url = new URL(objectUrl(c.publicEndpoint, c.bucket, key));
   url.searchParams.set('X-Amz-Expires', String(ttlSeconds));
@@ -102,6 +120,7 @@ async function presign(method: 'GET' | 'PUT', key: string, ttlSeconds: number, h
     // Signs every header given, so the upload must send exactly this type
     // and length.
     allHeaders: true,
+    datetime,
   });
   const signed = await signer.sign();
   return signed.url.toString();
@@ -115,6 +134,19 @@ export function presignUpload(key: string, contentType: string, sizeBytes: numbe
 /** A read URL for one file. Shorter where it should die sooner (an admin's look at reported media). */
 export function presignRead(key: string, ttlSeconds = READ_URL_TTL_SECONDS) {
   return presign('GET', key, ttlSeconds);
+}
+
+/**
+ * A read URL that's identical all day for the same file: signed as of
+ * 00:00:00 UTC today, for STABLE_READ_TTL_SECONDS. A signature depends
+ * only on the key, the time it's signed as of, the lifetime and the
+ * credentials, so every request today gets the same URL, whoever asks
+ * (only someone media_access() lets read the file is given it).
+ */
+export function presignStableRead(key: string, now = new Date()) {
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const datetime = dayStart.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  return presign('GET', key, STABLE_READ_TTL_SECONDS, {}, datetime);
 }
 
 /** Deletes files (missing ones count as deleted). Returns the keys that failed. */

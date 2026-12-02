@@ -102,6 +102,10 @@ const ICONS: Record<string, Shape[]> = {
     { t: 'rect', x: 6, y: 4, width: 4, height: 16, rx: 1 },
     { t: 'rect', x: 14, y: 4, width: 4, height: 16, rx: 1 },
   ],
+  // The feed's mute button (PostMediaCarousel): a speaker with sound
+  // waves, and the same speaker crossed out.
+  volume: [{ t: 'path', d: 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13' }],
+  volumeOff: [{ t: 'path', d: 'M11 5 6 9H3v6h3l5 4V5zM16 9l6 6M22 9l-6 6' }],
   homeTab: [{ t: 'path', d: 'M3 10.6 12 3.2l9 7.4V20a1 1 0 0 1-1 1h-4.6v-6H8.6v6H4a1 1 0 0 1-1-1z' }],
   exploreTab: [{ t: 'path', d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m4 5-2.2 6.2L7.6 16l2.2-6.2z' }],
   postTab: [{ t: 'path', d: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M12 8.4v7.2M8.4 12h7.2' }],

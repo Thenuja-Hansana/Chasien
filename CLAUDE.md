@@ -258,7 +258,10 @@ database whether the caller may read, upload or delete
 table, `20261202120000`; the old `storage.objects` policies are gone,
 `20261202130000`), and only then hands out a short-lived presigned URL
 (`supabase/functions/_shared/storage.ts`). An upload URL is locked to
-the file's exact size and type. The storage itself checks nothing but
+the file's exact size and type. A video's read URL is deliberately the
+same all day (48 hours' life), because the phone's video cache
+(`useCaching`, `src/lib/video-cache.ts`) keys on the full URL; change
+that and every clip downloads again on every view. The storage itself checks nothing but
 the signature, so this function is what keeps each Room's files to that
 Room: a change to who may see a file is a change to `media_access()`.
 Production's files are in one Cloudflare R2 bucket (`chasien-media`,

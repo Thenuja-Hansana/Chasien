@@ -1,13 +1,31 @@
 import { Image, type ImageLoadEventData } from 'expo-image';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ViewToken } from 'react-native';
 
-import { Fonts, Radius, type ThemeColors } from '@/constants/theme';
+import Icon from '@/components/Icon';
+import { Fonts, Radius, Spacing, type ThemeColors } from '@/constants/theme';
 import { useCappedMediaHeight } from '@/hooks/use-capped-media-height';
 import { useTheme } from '@/hooks/use-theme';
+import { toggleFeedMuted, useFeedMuted } from '@/lib/feed-sound';
 import { cachedImageSource, clipShape, feedShapeAspectRatio, framedVideoLayout, VIDEO_BUFFER_OPTIONS, type FeedShape, type MediaFraming } from '@/lib/mediaUtils';
 import type { PostMediaItem } from '@/lib/posts';
+
+/** A stored file (an http(s) URL from the `media` function), as opposed to a local file the composer is previewing. */
+const isRemote = (uri: string) => /^https?:\/\//i.test(uri);
+
+/**
+ * Tells the native player whether to play sound. A VideoPlayer is a handle
+ * to a native object that's changed by assigning its properties, like a
+ * DOM node, not React state. The React Compiler can't tell the two apart
+ * and refuses the assignment inside a component ("`player` cannot be
+ * modified", react-hooks/immutability), which would leave this whole
+ * component uncompiled. So it's done here, outside one, and called from an
+ * effect.
+ */
+function setPlayerMuted(player: VideoPlayer, muted: boolean) {
+  player.muted = muted;
+}
 
 /** Never depends on props/state, so a module-level constant is stable across every render without a ref. */
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 50 };
@@ -76,10 +94,20 @@ export default function PostMediaCarousel({
   videoControls = true,
   clipFill = false,
   onVideoNaturalSize,
+  autoplay,
 }: {
   media: CarouselMediaItem[];
   maxHeightFraction: number;
   onPress?: () => void;
+  /**
+   * In the feed: whether this post is the one on screen, with the screen
+   * and the app in front (app/c/[communityId]/index.tsx works it out). The
+   * visible slide's video then plays by itself, looping, with the feed's
+   * shared sound setting (lib/feed-sound.ts), and a mute button sits at the
+   * bottom right. Left undefined outside the feed (a post's own screen, the
+   * composer): videos wait for a tap as before, and there's no mute button.
+   */
+  autoplay?: boolean;
   /**
    * The post is a clip: fill the box with the video, cropped to its framing
    * (or centre-cropped to its closest shape), instead of letterboxing it.
@@ -111,6 +139,18 @@ export default function PostMediaCarousel({
   const [aspectRatio, setAspectRatio] = useState(1);
   const [cardWidth, setCardWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
+
+  // A feed clip paused by a tap in its middle (Thenuja, 2026-12-02). It
+  // stays paused only while it's the post on screen: once it scrolls away
+  // (autoplay goes false) the pause is forgotten, so coming back plays it
+  // again. Reset while rendering, React's pattern for state that follows a
+  // prop, rather than in an effect.
+  const [pausedByTap, setPausedByTap] = useState(false);
+  const [lastAutoplay, setLastAutoplay] = useState(autoplay);
+  if (autoplay !== lastAutoplay) {
+    setLastAutoplay(autoplay);
+    if (!autoplay) setPausedByTap(false);
+  }
 
   const handleLayout = (event: LayoutChangeEvent) => {
     setCardWidth(event.nativeEvent.layout.width);
@@ -166,6 +206,8 @@ export default function PostMediaCarousel({
         <CarouselVideoSlide
           uri={item.url}
           active={index === activeIndex}
+          inFeed={autoplay !== undefined}
+          playing={autoplay === true && index === activeIndex && !pausedByTap}
           style={slideStyle}
           controls={videoControls}
           onNaturalSize={index === 0 ? handleFirstVideoSize : undefined}
@@ -227,6 +269,17 @@ export default function PostMediaCarousel({
           {shownIndex + 1}/{media.length}
         </Text>
       )}
+      {autoplay !== undefined && !videoControls && media[shownIndex]?.kind === 'video' && cardWidth > 0 && (
+        <FeedPauseZone
+          boxWidth={cardWidth}
+          boxHeight={boxHeight}
+          paused={pausedByTap}
+          onToggle={() => setPausedByTap((paused) => !paused)}
+        />
+      )}
+      {autoplay !== undefined && media[shownIndex]?.kind === 'video' && (
+        <FeedMuteButton raised={videoControls} />
+      )}
     </View>
   );
 
@@ -234,15 +287,108 @@ export default function PostMediaCarousel({
 }
 
 /**
- * A feed video is a deliberate divergence from the story viewer's
- * autoplay/muted/no-controls treatment (story.tsx) — that's the right
- * call for a full-screen, one-at-a-time story, not for a card scrolling
- * past in a list. Paused until its slide is the active one, with native
- * controls so a tap can actually play/seek/mute it.
+ * The feed's mute button, bottom right on a video slide. It flips the one
+ * shared setting (lib/feed-sound.ts), so every feed video follows. Its own
+ * Pressable takes the tap, so pressing it doesn't also open the clips
+ * viewer (the card's onPress). Raised above the native control bar on a
+ * video that has one (a video in a regular post), whose own buttons sit
+ * along the bottom.
+ */
+function FeedMuteButton({ raised }: { raised: boolean }) {
+  const muted = useFeedMuted();
+  return (
+    <Pressable
+      onPress={toggleFeedMuted}
+      hitSlop={10}
+      style={[muteStyles.button, raised && muteStyles.raised]}
+      accessibilityRole="button"
+      accessibilityLabel={muted ? 'Turn sound on' : 'Turn sound off'}
+    >
+      <Icon name={muted ? 'volumeOff' : 'volume'} size={18} color="#ffffff" strokeWidth={2.2} />
+    </Pressable>
+  );
+}
+
+/**
+ * The middle of a feed clip (Thenuja, 2026-12-02): a tap here pauses or
+ * resumes it in the feed. A tap anywhere else on the clip still opens the
+ * clips viewer, the card's onPress: this zone's own Pressable takes its
+ * taps first. Invisible while the clip plays; ▶ while it's paused. A square
+ * a third of the clip's width, centred. Only on a clip: a video in a
+ * regular post has native controls for this.
+ */
+function FeedPauseZone({ boxWidth, boxHeight, paused, onToggle }: { boxWidth: number; boxHeight: number; paused: boolean; onToggle: () => void }) {
+  const size = Math.min(boxWidth, boxHeight) / 3;
+  return (
+    <Pressable
+      onPress={onToggle}
+      style={[muteStyles.pauseZone, { width: size, height: size, left: (boxWidth - size) / 2, top: (boxHeight - size) / 2 }]}
+      accessibilityRole="button"
+      accessibilityLabel={paused ? 'Play' : 'Pause'}
+    >
+      {paused && (
+        <View style={muteStyles.pausedBadge}>
+          <Icon name="play" size={24} color="#ffffff" />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+const muteStyles = StyleSheet.create({
+  pauseZone: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pausedBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // On any video, light or dark; not a theme colour on purpose.
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  button: {
+    position: 'absolute',
+    right: Spacing[3],
+    bottom: Spacing[3],
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // On any video, light or dark; not a theme colour on purpose.
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  raised: {
+    bottom: 64,
+  },
+});
+
+/**
+ * A video slide.
+ *
+ * In the feed (`inFeed`), since the APK Beta Phase's clip item: the slide
+ * of the post on screen plays by itself (`playing`), looping, muted or not
+ * as the feed's shared setting says, and pauses the moment it isn't. Muted
+ * playback leaves other apps' audio alone (`audioMixingMode: 'auto'`).
+ *
+ * Elsewhere (a post's own screen, the composer): paused until its slide is
+ * the active one, with native controls so a tap can play, seek and mute
+ * it, as before.
+ *
+ * A stored video (an http(s) URL) is cached on the phone (`useCaching`):
+ * its URL is the same all day (presignStableRead()), so every loop,
+ * scroll back, the clips viewer and the stories find it there instead of
+ * downloading it again (lib/video-cache.ts).
  */
 function CarouselVideoSlide({
   uri,
   active,
+  inFeed,
+  playing,
   style,
   controls,
   onNaturalSize,
@@ -250,16 +396,25 @@ function CarouselVideoSlide({
 }: {
   uri: string;
   active: boolean;
+  /** Rendered in the feed, where videos autoplay; see the carousel's `autoplay`. */
+  inFeed: boolean;
+  /** In the feed: this is the visible slide of the post on screen. */
+  playing: boolean;
   style: { width: number; height: number | '100%' };
   controls: boolean;
   onNaturalSize?: (width: number, height: number) => void;
   /** A clip filling its box — see the carousel's `clipFill`. */
   fill?: { shape: FeedShape; framing: MediaFraming | null; videoAspect: number | null; boxWidth: number; boxHeight: number };
 }) {
-  const player = useVideoPlayer(uri, (p) => {
-    p.loop = false;
+  const player = useVideoPlayer({ uri, useCaching: isRemote(uri) }, (p) => {
+    p.loop = inFeed;
     p.bufferOptions = VIDEO_BUFFER_OPTIONS;
+    if (inFeed) {
+      p.muted = true;
+      p.audioMixingMode = 'auto';
+    }
   });
+  const feedMuted = useFeedMuted();
 
   useEffect(() => {
     if (!onNaturalSize) return;
@@ -276,8 +431,13 @@ function CarouselVideoSlide({
   }, [player, onNaturalSize]);
 
   useEffect(() => {
-    if (!active) player.pause();
-  }, [active, player]);
+    if (playing) player.play();
+    else if (inFeed || !active) player.pause();
+  }, [playing, inFeed, active, player]);
+
+  useEffect(() => {
+    if (inFeed) setPlayerMuted(player, feedMuted);
+  }, [inFeed, feedMuted, player]);
 
   if (fill) {
     // With a known displayed aspect, draw the video at its framed size and

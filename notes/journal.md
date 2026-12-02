@@ -567,10 +567,191 @@ cache (option A).
   personal details.
 - **One commit, no co-author line, pushed:** 6.3, the layout fix, the
   6.4 docs and this journal.
+- **It's `9cd2000`.** `mobile-ci` on it passed: `npm ci`, lint,
+  typecheck, compiler.
+
+### 20. The clip cache and autoplay: what expo-video 57 does
+**You asked for the plan.** Read first, from the installed
+`expo-video` 57.0.3 (types and native source):
+- **`useCaching: true` on a source** (Android and iOS, not the web).
+  The cache is 1 GB by default, evicted least-recently-used first, and
+  can be resized with `setVideoCacheSizeAsync()` (only while no player
+  exists).
+- **There's no cache-key option.**
+  - **Android:** `CacheDataSource.Factory` with no key factory, and no
+    `setCustomCacheKey` on the media item. So the key is the full URL,
+    query included.
+  - **iOS:** the cache file is a SHA-256 of `url.absoluteString`
+    (`VideoAsset.pathForUrl`).
+- **So a URL signed again with a new date and signature is a new cache
+  entry.** Loops in one player do hit. The feed and the clips viewer,
+  or tomorrow's feed, don't.
+
+**Plan given in the chat:**
+- view URLs for videos made stable for a time window, so they're the
+  same URL wherever and whenever they're signed;
+- `useCaching` on every stored-video player;
+- the cache size;
+- then autoplay.
+
+### 21. Built: stable video URLs, the video cache, feed autoplay
+**You chose:** 1a (a day-stable video URL, valid 48 h), 2a (clips and
+videos in posts autoplay), 3a (a 512 MB cache). Then: build.
+
+**Server:**
+- **`_shared/storage.ts`:** `presignStableRead()`, signed as of 00:00
+  UTC today for `STABLE_READ_TTL_SECONDS` (48 h). Uses `aws4fetch`'s
+  `datetime` option (checked in its source).
+- **`media/index.ts`:** `sign_read` uses it for `.mp4`; everything else
+  stays 1 h.
+- **`phase11_slice6_live.js` (+7 checks, 40 in all):**
+  - two requests a second apart, and another member, get the identical
+    URL;
+  - `X-Amz-Date` is `20261202T000000Z` and `X-Amz-Expires` is `172800`;
+  - the bytes come back, and a range request gets `206`;
+  - the outsider still gets nothing, and a photo stays at 3600 s.
+- Local only so far. **Production needs a deploy of `media`,** with
+  your OK.
+
+**App:**
+- **`components/Icon.tsx`:** `volume` and `volumeOff`.
+- **New `lib/feed-sound.ts`:** muted by default, one setting, in
+  memory, via `useSyncExternalStore`.
+- **New `hooks/use-app-active.ts`.**
+- **New `lib/video-cache.ts`:** `setVideoCacheSizeAsync(512 MB)`,
+  called once at module level in `app/_layout.tsx`, before any player
+  exists, and not on the web.
+- **`components/PostMediaCarousel.tsx`:**
+  - an `autoplay` prop;
+  - `useCaching` for http(s) sources;
+  - in the feed: loop, muted, `audioMixingMode: 'auto'`, play while
+    it's the post on screen, pause otherwise;
+  - `FeedMuteButton` at the bottom right, raised above the native
+    control bar on a video in a regular post.
+- **`components/PostCard.tsx`:** passes `autoplay`; the clip's ▶ badge
+  hides while it plays.
+- **`app/c/[communityId]/index.tsx`:** the topmost post at least 60%
+  visible (`onViewableItemsChanged`) plays, while focused
+  (`useIsFocused`) and the app is active.
+- **`clips.tsx`, `story.tsx`:** `useCaching: true`.
+- **The profile page** shows thumbnails, not cards, so it has no
+  autoplay.
+
+**A compiler refusal, fixed:**
+- `player.muted = …` in an effect hit `react-hooks/immutability`
+  ("`player` cannot be modified"), which would leave the whole carousel
+  uncompiled;
+- the player is a native handle, changed by assigning properties, like
+  a DOM node. So the assignment moved to a module-level
+  `setPlayerMuted()`, with a comment;
+- typecheck and lint clean; the compiler shows 126 components, 0
+  skipped.
+
+**To measure the cache:**
+- the app on the local stack (`.env.development.local` parked as
+  `.env.hosted.local` again);
+- the previous session's Metro (process 16364, production settings)
+  was still holding 8081: checked its command line and stopped it;
+- Metro restarted with `--clear` (`.env.local` only); the bundle built
+  in 46 s;
+- a counter (Claude's temporary folder) counts the local storage log's
+  GET lines for mara's 11.5 MB clip in Grit Club. Checked with one
+  test request first: it counted 1. The byte field is `content_length`,
+  so that was fixed. Then the baseline was reset.
+
+### 22. The first viewing, and how a feed clip should respond to taps
+**The counter's first reading: 3 requests, "22.6 MB".** It's really
+one download. All three came at 10:36:13:
+1. a GET of the whole file (`200`), which the player cut short once it
+   had the start;
+2. `bytes=11835674-11839827` (4 KB): the MP4's index is at the end of
+   the file (not "faststart");
+3. `bytes=40-11835673`: the rest.
+
+My counter added up the *announced* `content_length`, not the bytes
+actually sent, so 22.6 MB overstated it. Read the request times and
+ranges, not the sum. The index at the end costs an extra request.
+Compression (later) can write files with it at the start.
+
+**You described the behaviour you want for a feed clip:**
+- it plays by itself, with **no button shown** while it plays;
+- **a tap in the middle pauses** it (and resumes it), in the feed;
+- **a tap anywhere else on the video opens the clips page;**
+- the mute button stays.
+
+**Today:**
+- the old ▶ badge (`PostCard.tsx`, the clip's "tap to play" hint from
+  before autoplay) shows until autoplay starts;
+- any tap on the clip opens the clips viewer;
+- there's no way to pause in the feed.
+
+**Plan given in the chat:** `PostMediaCarousel.tsx` gains a centre
+zone and a ▶ only while you've paused it; `PostCard.tsx` loses the
+badge.
+
+### 23. Built: pause in the middle, the clips page elsewhere
+**You said:** an icon only while paused, nothing otherwise. I used ▶,
+the "paused, tap to play" symbol. Two bars would be a one-word change.
+- **`PostCard.tsx`:** the ▶ badge shows only where cards don't
+  autoplay (`autoplay === undefined`, e.g. the composer's preview).
+  None in the feed.
+- **`PostMediaCarousel.tsx`:**
+  - `pausedByTap` state, forgotten when the post leaves the screen.
+    It's reset while rendering when `autoplay` changes, React's pattern
+    for state that follows a prop, not an effect;
+  - `playing` also needs `!pausedByTap`;
+  - a new `FeedPauseZone`: a centred square a third of the clip's
+    shorter side. Its own `Pressable` takes the tap (pause and resume),
+    so the card's `onPress` (the clips viewer) gets every other tap;
+  - ▶ only while paused;
+  - clips only: a video in a regular post keeps its native controls.
+- **Checks:** typecheck and lint clean; the compiler shows 127
+  components, 0 skipped.
+
+### 24. Step B: the cache works
+**You:** "B doned". The storage log for mara's clip, from the baseline
+to 10:45:38 UTC:
+- **only** the three 10:36:13 requests (step A's one download);
+- **nothing after**, through the loops, scrolling away and back, the
+  clips viewer, Home and back, and the app closed and reopened;
+- Kong shows 11 calls to `media` in that time: the app signed URLs 11
+  times, and the clip's was the same every time.
+
+Before this, each of those would have been a new 11.8 MB download.
+
+**`run.js --live`: 662 of 662** (655 plus the 7 stable-URL checks),
+with the data before and after the same.
+
+**Docs:**
+- `docs/decision-log.md`: "The clip cache and feed autoplay";
+- `docs/roadmap.md`: a note on the clip item (cache and autoplay built;
+  left: the production deploy, and compression);
+- `docs/architecture.md`: the media row (video URLs and the cache);
+- `CLAUDE.md` "Media": why video URLs are day-stable;
+- the tests README: 662, and the `phase11_slice6_live` row.
+
+### 25. `media` on production, the app back on production, commit and push
+**You said:** "deploy media, then commit and push".
+1. **`supabase functions deploy media --use-api --remote --yes`:**
+   bundled with `_shared/storage.ts`. Over HTTPS it still answers
+   `401` to no key and to the anon key with no session. Production's
+   video URLs are now day-stable too.
+2. **The app back on production:**
+   - **the local Metro's child survived `TaskStop` again** (process
+     23840). Checked its command line, then stopped it;
+   - `.env.hosted.local` renamed back to `.env.development.local`, and
+     `adb reverse tcp:54321` removed;
+   - the reverse list came back empty: the phone had reconnected, which
+     drops them all. `tcp:8081` was added again;
+   - Metro restarted with `--clear`, loading `.env.development.local`
+     first. The bundle built in 37 s.
+3. **One commit, no co-author line, pushed.** Scanned first.
 
 ### What's next
-- The plan for the clip cache and feed autoplay, for your OK.
-- **Later:** the put-off sign-up with someone else's email.
+- **Optional:** on production, open the "Test" Room and check a clip
+  autoplays.
+- **Then:** compression (needs its own plan: a native library and a new
+  dev client), or the put-off sign-up check.
 
 ---
 

@@ -1751,6 +1751,20 @@ code and loads everything from Metro on this laptop.
           battery, even though R2's downloads cost the project nothing.
           Option B, autoplay now and playing once until the cache, was
           set aside.
+      - *(2026-12-02: **the cache and autoplay are built**, locally.*
+        - *A video's read URL is the same all day (48 h), because
+          expo-video's cache keys on the full URL. `useCaching` is on in
+          the feed, the clips viewer and stories, with a 512 MB cache.*
+        - *Autoplay in the Room feed (clips and videos in posts), muted,
+          with the mute button. On a clip, a tap in the middle pauses
+          (▶ while paused) and elsewhere opens the clips viewer.*
+        - *Measured on the A14: one download of an 11.8 MB clip, then
+          none through loops, scrolling, the clips viewer, backgrounding
+          and an app restart.*
+        - ***Left:** the `media` function on production, and
+          **compression**, which needs a new native library, so a new
+          dev client, and its own plan. Write files with the MP4 index
+          at the start ("faststart"). See decision-log, 2026-12-02.)*
 
 - [ ] `mobile/eas.json` with an `apk` profile (`buildType: "apk"`) for
       sideloading, and a `production` profile (AAB) for Play later, since

@@ -10,7 +10,10 @@
 //                    10 minutes. The URL is locked to that size and type.
 //   { action: 'sign_read', kind, paths: [...] }   (1-100 paths)
 //       -> { urls: { [path]: url } }   only the paths the caller may read;
-//                    the others are left out, as unsigned paths always were
+//                    the others are left out, as unsigned paths always were.
+//                    A video's (.mp4) URL is the same all day (48 hours'
+//                    life), so the phone's video cache finds it again; any
+//                    other file's lasts an hour (_shared/storage.ts).
 //   { action: 'delete', kind, path }
 //       -> { ok: true }   the caller's own files only
 //
@@ -20,7 +23,7 @@
 // here, as in every other function the app calls.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { deleteObjects, isKind, objectKey, presignRead, presignUpload } from '../_shared/storage.ts';
+import { deleteObjects, isKind, objectKey, presignRead, presignStableRead, presignUpload } from '../_shared/storage.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -115,7 +118,8 @@ Deno.serve(async (req) => {
       }
       const urls: Record<string, string> = {};
       for (const path of (data ?? []) as string[]) {
-        urls[path] = await presignRead(objectKey(kind, path));
+        const key = objectKey(kind, path);
+        urls[path] = path.endsWith('.mp4') ? await presignStableRead(key) : await presignRead(key);
       }
       return json({ urls });
     }

@@ -19,6 +19,7 @@ import { NetworkProvider } from '@/lib/network';
 import { configureForegroundNotificationHandler, registerForPushNotifications, subscribeToNotificationTaps } from '@/lib/push';
 import { ThemeProvider as ChasienThemeProvider, useThemeContext } from '@/lib/theme-context';
 import { UserPreviewProvider } from '@/lib/user-preview-context';
+import { configureVideoCache } from '@/lib/video-cache';
 
 // First, so a crash anywhere after this is caught. Does nothing until a
 // Sentry key is set (lib/crash-reporting.ts).
@@ -31,6 +32,10 @@ SplashScreen.preventAutoHideAsync();
 // Registering a push token needs no session-specific timing beyond "the
 // module has loaded" — call once, not per render.
 configureForegroundNotificationHandler();
+
+// The video cache's size can only be set while no player exists, which is
+// now, before any screen renders (lib/video-cache.ts).
+configureVideoCache();
 
 // Signed out only. A correct code on /confirm-email signs the person in,
 // and being on an auth route with a session is what sends them on to Home.
