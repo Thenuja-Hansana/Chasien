@@ -154,17 +154,16 @@ export function unsuspendUser(userId: string) {
 }
 
 /**
- * Short-lived signed URLs for the media a report captured; a deleted object
- * comes back with url null. The function returns only each URL's path and
- * token (its own idea of the Supabase address is the Docker-internal one
- * locally), so the full URL is built from this app's own Supabase URL.
+ * Short-lived signed URLs (10 minutes) for the media a report captured; a
+ * deleted file comes back with url null. Since Phase 11 slice 6 each is a
+ * full presigned URL on R2 (locally, the stand-in), signed for the address
+ * the app uses, so it's used as it comes.
  */
 export async function signReportMedia(reportId: string): Promise<{ path: string; url: string | null }[]> {
   const data = (await callModerate({ action: 'sign_report_media', report_id: reportId })) as {
-    media?: { path: string; signedPath: string | null }[];
+    media?: { path: string; url: string | null }[];
   } | null;
-  const base = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-  return (data?.media ?? []).map((m) => ({ path: m.path, url: m.signedPath ? `${base}${m.signedPath}` : null }));
+  return (data?.media ?? []).map((m) => ({ path: m.path, url: m.url ?? null }));
 }
 
 export type Suspension = { userId: string; handle: string; name: string; reason: string | null; createdAt: string };

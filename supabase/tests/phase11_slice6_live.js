@@ -119,6 +119,67 @@ const put = async (url, bytes, type) => (await fetch(url, { method: 'PUT', body:
   // The two refused uploads left rows with no file; delete them the same way.
   for (const p of [bigPath, typePath]) await media(eve, { action: 'delete', kind: 'post-media', path: p });
 
+  console.log('\n== the cleanups delete the files themselves (slice 6.3)');
+  // An upload nobody attached, made to look a day old: the daily cleanup
+  // (unused_media() over media_files) takes the file and its row.
+  const unusedPath = `${roomId}/${eve.id}/${file()}.jpg`;
+  const unusedUp = await media(eve, { action: 'sign_upload', kind: 'post-media', path: unusedPath, content_type: 'image/jpeg', size: photo.length });
+  await put(unusedUp.json.url, photo, 'image/jpeg');
+  const unusedUrl = (await media(eve, { action: 'sign_read', kind: 'post-media', paths: [unusedPath] })).json?.urls?.[unusedPath];
+  await service(`/rest/v1/media_files?kind=eq.post-media&path=eq.${encodeURIComponent(unusedPath)}`, {
+    method: 'PATCH',
+    body: { created_at: new Date(Date.now() - 25 * 3600 * 1000).toISOString() },
+  });
+  const swept = await call('/functions/v1/cleanup-unused-media', { method: 'POST', body: {} });
+  check('the daily cleanup runs', swept.status === 200 && swept.json?.ok === true && (swept.json?.removed?.['post-media'] ?? 0) >= 1, short(swept));
+  check('and the unused file is gone from storage', !!unusedUrl && (await fetch(unusedUrl)).status === 404);
+  const unusedRow = await service(`/rest/v1/media_files?path=eq.${encodeURIComponent(unusedPath)}&select=path`);
+  check('with its media_files row', Array.isArray(unusedRow.json) && unusedRow.json.length === 0, short(unusedRow));
+
+  // A story, made to look expired: the hourly cleanup takes the story, its
+  // file and its row.
+  const storyPath = `${roomId}/${eve.id}/${file()}.jpg`;
+  const storyUp = await media(eve, { action: 'sign_upload', kind: 'story-media', path: storyPath, content_type: 'image/jpeg', size: photo.length });
+  await put(storyUp.json.url, photo, 'image/jpeg');
+  const story = await call('/rest/v1/stories', {
+    token: eve.token,
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: { room_id: roomId, author_id: eve.id, media_url: storyPath },
+  });
+  const storyId = story.json?.[0]?.id;
+  const storyUrl = (await media(eve, { action: 'sign_read', kind: 'story-media', paths: [storyPath] })).json?.urls?.[storyPath];
+  check('a story with its photo', story.status === 201 && !!storyId && !!storyUrl, short(story));
+  await service(`/rest/v1/stories?id=eq.${storyId}`, { method: 'PATCH', body: { expires_at: new Date(Date.now() - 60 * 1000).toISOString() } });
+  const expired = await call('/functions/v1/cleanup-expired-stories', { method: 'POST', body: {} });
+  check('the hourly story cleanup runs', expired.status === 200 && expired.json?.ok === true && expired.json?.deleted >= 1, short(expired));
+  check('the expired story\'s file is gone from storage', !!storyUrl && (await fetch(storyUrl)).status === 404);
+  const storyLeft = await service(`/rest/v1/stories?id=eq.${storyId}&select=id`);
+  const storyRow = await service(`/rest/v1/media_files?path=eq.${encodeURIComponent(storyPath)}&select=path`);
+  check('with the story and its media_files row', storyLeft.json?.length === 0 && storyRow.json?.length === 0, `${short(storyLeft)} | ${short(storyRow)}`);
+
+  console.log('\n== an app admin sees a report\'s photo (moderate, slice 6.3)');
+  // eve posts a photo, tobi reports the post, mara (made an app admin for
+  // this check only) asks for the evidence: a full presigned URL now, not
+  // a Supabase Storage path for the app to finish.
+  const mara = await signIn('mara@example.com');
+  const evidencePath = `${roomId}/${eve.id}/${file()}.jpg`;
+  const evidenceUp = await media(eve, { action: 'sign_upload', kind: 'post-media', path: evidencePath, content_type: 'image/jpeg', size: photo.length });
+  await put(evidenceUp.json.url, photo, 'image/jpeg');
+  const reported = await call('/rest/v1/rpc/create_post', { token: eve.token, method: 'POST', body: { p_room_id: roomId, p_text: 'reported', p_media_paths: [evidencePath] } });
+  const filed = await call('/rest/v1/reports', { token: tobi.token, method: 'POST', body: { reporter_id: tobi.id, target_type: 'post', target_id: reported.json, reason: 'spam' } });
+  const reportId = (await service(`/rest/v1/reports?target_id=eq.${reported.json}&select=id`)).json?.[0]?.id;
+  check('a post with a photo, reported', reported.status === 200 && filed.status === 201 && !!reportId, `${short(reported)} | ${short(filed)}`);
+  await service('/rest/v1/app_admins', { method: 'POST', body: { user_id: mara.id } });
+  const evidence = await call('/functions/v1/moderate', { token: mara.token, method: 'POST', body: { action: 'sign_report_media', report_id: reportId } });
+  const evidenceUrl = evidence.json?.media?.[0]?.url;
+  check('the admin is given a full URL for the photo', evidence.status === 200 && typeof evidenceUrl === 'string' && evidenceUrl.startsWith('http'), short(evidence));
+  const evidenceBytes = evidenceUrl ? Buffer.from(await (await fetch(evidenceUrl)).arrayBuffer()) : Buffer.alloc(0);
+  check('and it opens the photo', evidenceBytes.equals(photo), `${evidenceBytes.length} bytes`);
+  await service(`/rest/v1/app_admins?user_id=eq.${mara.id}`, { method: 'DELETE' });
+  await service(`/rest/v1/reports?id=eq.${reportId}`, { method: 'DELETE' });
+  await media(eve, { action: 'delete', kind: 'post-media', path: evidencePath });
+
   console.log('\n== who may call it at all');
   const noKey = await fetch(`${API}/functions/v1/media`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   check('no key: the gateway refuses (401)', noKey.status === 401, `${noKey.status}`);

@@ -303,7 +303,7 @@ internet, so it needs Wi-Fi or data; `adb reverse` is only for Metro's
   - **Not in a dump:** Storage files, Vault values, function secrets.
     The functions and the cron jobs come from the repo.
 
-## 10. Files on Cloudflare R2 *(account, bucket and key done 2026-12-02; the switch: slice 6.3–6.4)*
+## 10. Files on Cloudflare R2 — done 2026-12-02
 
 Phase 11 slice 6 moves files from Supabase Storage to R2, which charges
 nothing for downloads (decision-log, 2026-11-24 and 2026-12-02).
@@ -328,10 +328,39 @@ nothing for downloads (decision-log, 2026-11-24 and 2026-12-02).
 4. **Into `supabase/.env.r2.local`** (gitignored), never the chat:
    `R2_ACCOUNT_ID` (R2's overview page), `R2_ACCESS_KEY_ID`,
    `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=chasien-media`.
-5. *(Slice 6.4)* The same four go to the hosted project as Edge
-   Function secrets, through a temporary file outside the repo holding
-   only them, as the mail secrets did (step 4). Then the bucket's CORS
-   policy, for the web app.
+5. **The function secrets** (done 2026-12-02). Five, built from
+   `.env.r2.local` into a temporary file outside the repo holding only
+   them, as the mail secrets were (step 4), then deleted:
+   ```
+   STORAGE_S3_ENDPOINT=https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com
+   STORAGE_S3_REGION=auto
+   STORAGE_S3_ACCESS_KEY_ID=<R2_ACCESS_KEY_ID>
+   STORAGE_S3_SECRET_ACCESS_KEY=<R2_SECRET_ACCESS_KEY>
+   STORAGE_S3_BUCKET=chasien-media
+   ```
+   `supabase secrets set --env-file <that file> --remote --yes`.
+   Without them the `media` function, and every function that deletes
+   files, refuses to run on the hosted project rather than guess
+   (`_shared/storage.ts`).
+6. **The migrations and the functions** (done 2026-12-02):
+   `supabase db push --remote --yes` (`20261202120000`,
+   `20261202130000`), then `supabase functions deploy media
+   cleanup-expired-stories cleanup-unused-media delete-account moderate
+   --use-api --remote --yes`. Each bundles `_shared/storage.ts`. Push
+   before deploying: the functions call the new database functions.
+7. **CORS: not set** (2026-12-02). The phone app doesn't need it, and a
+   browser reads files with `<img>`/`<video>`, which don't either. An
+   upload from the web app against production would: R2 → the bucket →
+   Settings → CORS policy, allowing `PUT` (and `GET`, `HEAD`) from that
+   origin, with the `Content-Type` header.
+
+**To see what's in the bucket**, without the dashboard: a read-only
+`ListObjectsV2` with the key in `.env.r2.local`, counting by prefix.
+`media_files` on production should list the same files.
+
+**Rotating the key:** create a new account token (step 3), set
+`STORAGE_S3_ACCESS_KEY_ID` and `STORAGE_S3_SECRET_ACCESS_KEY` again
+(step 5), check an upload, then delete the old token in Cloudflare.
 
 Presigned links work only on `<account id>.r2.cloudflarestorage.com`,
 not on a custom domain. Locally, Supabase Storage's own S3 endpoint

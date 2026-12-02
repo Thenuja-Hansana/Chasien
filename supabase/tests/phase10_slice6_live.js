@@ -4,7 +4,9 @@
 //  - the verification email: one a minute per Room, refused with a
 //    sentence people can read, and the link already sent keeps working
 //  - uploads: counted per person, capped at 50 a day, and a video over
-//    25 MB refused by the bucket
+//    25 MB refused (since Phase 11 slice 6 through the `media` Edge
+//    Function and media_files, before it by Supabase Storage's bucket and
+//    policies)
 //  - a rate limit as the app meets it: the 11th comment in a minute
 //
 // Uses seed accounts with no devices. Leaves a Room `zz-live6`, one
@@ -43,14 +45,16 @@ const signIn = async (email) => {
   return { token: r.json.access_token, id: r.json.user.id };
 };
 const short = (r) => `${r.status} ${r.text.slice(0, 120)}`;
-const upload = async (token, bucket, path, bytes, type) => {
-  const res = await fetch(`${API}/storage/v1/object/${bucket}/${path}`, {
-    method: 'POST',
-    headers: { apikey: ANON, Authorization: `Bearer ${token}`, 'Content-Type': type },
-    body: bytes,
-  });
+/** An upload as the app makes it: an upload URL from the `media` function, then the bytes to it. */
+const upload = async (token, kind, path, bytes, type) => {
+  const signed = await call('/functions/v1/media', { token, method: 'POST', body: { action: 'sign_upload', kind, path, content_type: type, size: bytes.length } });
+  if (!signed.json?.url) return signed;
+  const res = await fetch(signed.json.url, { method: 'PUT', body: bytes, headers: { 'content-type': type } });
   return { status: res.status, text: await res.text() };
 };
+const removeFile = (token, kind, path) => call('/functions/v1/media', { token, method: 'POST', body: { action: 'delete', kind, path } });
+/** A file name as randomId() makes them: 32 hex characters. */
+const fileName = (n, ext = 'jpg') => `${n.toString(16).padStart(32, '0')}.${ext}`;
 const counter = async (userId, action, bucket) => {
   const r = await service(`/rest/v1/rate_limit_counters?user_id=eq.${userId}&action=eq.${encodeURIComponent(action)}&bucket=eq.${bucket}&select=count,window_start&order=window_start.desc&limit=1`);
   return r.json?.[0] ?? null;
@@ -100,14 +104,14 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
   check('the emailed link still joins the Room', verify.status === 200 && /verified/i.test(await verify.text()), `${verify.status}`);
 
   console.log('\n== uploads: sized, and capped at 50 files in 24 hours');
-  const tooBig = await upload(tobi.token, 'post-media', `${roomId}/${tobi.id}/zzslice6big.mp4`, new Uint8Array(26 * 1024 * 1024), 'video/mp4');
-  check('a 26 MB video is refused by the bucket', tooBig.status >= 400 && /size|large|exceed/i.test(tooBig.text), short(tooBig));
+  const tooBig = await upload(tobi.token, 'post-media', `${roomId}/${tobi.id}/${fileName(0x26, 'mp4')}`, new Uint8Array(26 * 1024 * 1024), 'video/mp4');
+  check('a 26 MB video is refused, with the limit', tooBig.status === 400 && /too big.*25 MB/i.test(tooBig.text), short(tooBig));
   // Fifty real uploads of four bytes each. tobi has no other files, so the
   // 50th is the last one allowed.
   const paths = [];
   let allowed = 0;
   for (let i = 1; i <= 50; i++) {
-    const path = `${roomId}/${tobi.id}/zzslice6-${i}.jpg`;
+    const path = `${roomId}/${tobi.id}/${fileName(i)}`;
     const r = await upload(tobi.token, 'post-media', path, JPEG, 'image/jpeg');
     if (r.status === 200) {
       allowed++;
@@ -115,18 +119,19 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     }
   }
   check('50 uploads go through', allowed === 50, `${allowed} of 50`);
-  const over = await upload(tobi.token, 'post-media', `${roomId}/${tobi.id}/zzslice6-51.jpg`, JPEG, 'image/jpeg');
-  check('the 51st is refused', over.status >= 400, short(over));
-  const elsewhere = await upload(tobi.token, 'story-media', `${roomId}/${tobi.id}/zzslice6-story.jpg`, JPEG, 'image/jpeg');
-  check('in any bucket', elsewhere.status >= 400, short(elsewhere));
-  const eveUpload = await upload(eve.token, 'post-media', `${roomId}/${eve.id}/zzslice6-eve.jpg`, JPEG, 'image/jpeg');
+  const over = await upload(tobi.token, 'post-media', `${roomId}/${tobi.id}/${fileName(51)}`, JPEG, 'image/jpeg');
+  check('the 51st is refused (429), with a sentence', over.status === 429 && /a lot today/.test(over.text), short(over));
+  const elsewhere = await upload(tobi.token, 'story-media', `${roomId}/${tobi.id}/${fileName(52)}`, JPEG, 'image/jpeg');
+  check('in any kind of file', elsewhere.status === 429, short(elsewhere));
+  const eveUpload = await upload(eve.token, 'post-media', `${roomId}/${eve.id}/${fileName(53)}`, JPEG, 'image/jpeg');
   check('someone else\'s upload still goes through', eveUpload.status === 200, short(eveUpload));
-  const removed = await call('/storage/v1/object/post-media', { token: tobi.token, method: 'DELETE', body: { prefixes: paths } });
-  check('deleting his own files', removed.status === 200 && removed.json?.length === 50, `${removed.status} ${removed.json?.length ?? removed.text.slice(0, 80)}`);
-  const again = await upload(tobi.token, 'post-media', `${roomId}/${tobi.id}/zzslice6-again.jpg`, JPEG, 'image/jpeg');
+  let removedCount = 0;
+  for (const p of paths) if ((await removeFile(tobi.token, 'post-media', p)).status === 200) removedCount++;
+  check('deleting his own files', removedCount === 50, `${removedCount} of 50`);
+  const again = await upload(tobi.token, 'post-media', `${roomId}/${tobi.id}/${fileName(54)}`, JPEG, 'image/jpeg');
   check('gives the allowance back: the limit is on what is stored', again.status === 200, short(again));
-  await call('/storage/v1/object/post-media', { token: tobi.token, method: 'DELETE', body: { prefixes: [`${roomId}/${tobi.id}/zzslice6-again.jpg`] } });
-  await call('/storage/v1/object/post-media', { token: eve.token, method: 'DELETE', body: { prefixes: [`${roomId}/${eve.id}/zzslice6-eve.jpg`] } });
+  await removeFile(tobi.token, 'post-media', `${roomId}/${tobi.id}/${fileName(54)}`);
+  await removeFile(eve.token, 'post-media', `${roomId}/${eve.id}/${fileName(53)}`);
   check('the counters aren\'t readable by the person they count', (await call(`/rest/v1/rate_limit_counters?select=count`, { token: tobi.token })).status >= 400);
 
   console.log('\n== a rate limit as the app meets it');

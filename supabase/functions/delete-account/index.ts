@@ -11,8 +11,13 @@
 // then remove the files. Files go last, so a failure part-way never leaves
 // content pointing at files that are already gone; a retry after a failed
 // Auth step is safe, because the data step finds nothing left to do.
+//
+// Since Phase 11 slice 6 the file list comes from media_files
+// (account_storage_paths(), 20261202130000) and the files are deleted from
+// R2 (locally, the stand-in) through _shared/storage.ts, then their rows.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { deleteObjects, objectKey, type Kind } from '../_shared/storage.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -127,19 +132,23 @@ async function deleteAccount(admin: AdminClient, userId: string) {
 
   // Best-effort: the account and everything pointing at these files are
   // already gone, so a failure here only leaves unreachable files behind.
-  const byBucket = new Map<string, string[]>();
-  for (const f of (files ?? []) as { bucket: string; path: string }[]) {
-    byBucket.set(f.bucket, [...(byBucket.get(f.bucket) ?? []), f.path]);
-  }
+  // A file that couldn't be deleted keeps its media_files row, so the daily
+  // unused-media cleanup (nothing points at it any more) tries again.
   let removed = 0;
   let failed = 0;
-  for (const [bucket, paths] of byBucket) {
-    for (let i = 0; i < paths.length; i += 100) {
-      const chunk = paths.slice(i, i + 100);
-      const { data, error } = await admin.storage.from(bucket).remove(chunk);
-      if (error) failed += chunk.length;
-      else removed += data?.length ?? 0;
+  for (const f of (files ?? []) as { kind: Kind; path: string }[]) {
+    let notDeleted: string[];
+    try {
+      notDeleted = await deleteObjects([objectKey(f.kind, f.path)]);
+    } catch {
+      notDeleted = [f.path];
     }
+    if (notDeleted.length > 0) {
+      failed++;
+      continue;
+    }
+    await admin.from('media_files').delete().eq('kind', f.kind).eq('path', f.path);
+    removed++;
   }
 
   return json({ ok: true, summary, files: { removed, failed } });

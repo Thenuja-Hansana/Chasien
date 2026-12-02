@@ -1,5 +1,4 @@
-import { compressImageForUpload, randomId, signBucketUrls, uploadBase64, type PickedImage } from '@/lib/mediaUtils';
-import { supabase } from '@/lib/supabase';
+import { compressImageForUpload, deleteMedia, randomId, signBucketUrls, uploadBase64, type PickedImage } from '@/lib/mediaUtils';
 
 /**
  * A Room's own avatar/banner photos — shares compress/upload/sign
@@ -28,9 +27,9 @@ export async function uploadRoomBanner(image: PickedImage, roomId: string, userI
   return path;
 }
 
-/** Best-effort — used to clean up an image whose Room row update never completed. */
+/** Best-effort — used to clean up an image whose Room row update never completed. Never throws. */
 export async function deleteRoomMedia(path: string): Promise<void> {
-  await supabase.storage.from(BUCKET).remove([path]);
+  await deleteMedia(BUCKET, path);
 }
 
 export function signRoomMediaUrls(paths: string[]) {

@@ -4,11 +4,12 @@
 // correctness shouldn't hinge on another module's import order.
 import 'react-native-get-random-values';
 
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { decode } from 'base64-arraybuffer';
 import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipulator';
 import type { BufferOptions } from 'expo-video';
 
-import { supabase } from '@/lib/supabase';
+import { fetchWithTimeout, supabase } from '@/lib/supabase';
 
 /**
  * Shared internals behind every private-bucket media path in the app
@@ -366,16 +367,65 @@ async function encodeForUpload(rendered: ImageRef): Promise<string> {
   }
 }
 
+// ── Where files go (Phase 11 slice 6) ──────────────────────────────────────
+// Every file goes through the `media` Edge Function
+// (supabase/functions/media), which decides whether the caller may upload,
+// read or delete it and only then hands out a presigned URL: Cloudflare R2
+// on production, the local stack's own Storage locally. The app never
+// talks to a storage bucket directly any more (20261202130000 closed
+// Supabase Storage to clients). `bucket` in these functions is the kind
+// of file, one of the five old bucket names (post-media, story-media,
+// message-media, room-media, profile-media); `path` is what the database
+// stores, unchanged.
+
+/** The `media` function's sentence for a refusal ("That file is too big…"), or the request's own error. */
+async function callMedia<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('media', { body });
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const reply = (await error.context.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(reply?.error ?? error.message);
+    }
+    // A FunctionsFetchError as it is: errorMessage() knows it by its name
+    // (lib/errors.ts) and says "No connection".
+    throw error;
+  }
+  return data as T;
+}
+
+/**
+ * Asks for an upload URL for exactly these bytes (their size and type are
+ * signed into it, so storage refuses anything else), then sends them
+ * there. The 5-minute upload timeout comes from fetchWithTimeout.
+ */
+async function uploadBytes(bucket: string, path: string, bytes: ArrayBuffer, contentType: string) {
+  const { url } = await callMedia<{ url: string }>({
+    action: 'sign_upload',
+    kind: bucket,
+    path,
+    content_type: contentType,
+    size: bytes.byteLength,
+  });
+  const res = await fetchWithTimeout(url, { method: 'PUT', body: bytes, headers: { 'Content-Type': contentType } });
+  if (!res.ok) throw new Error(`The upload didn't go through (${res.status}). Try again.`);
+}
+
 export async function uploadBase64(bucket: string, path: string, base64: string, contentType: string) {
-  const { error } = await supabase.storage.from(bucket).upload(path, decode(base64), { contentType });
-  if (error) throw error;
+  await uploadBytes(bucket, path, decode(base64), contentType);
 }
 
 export async function uploadLocalFile(bucket: string, path: string, fileUri: string, contentType: string) {
   const response = await fetch(fileUri);
-  const arrayBuffer = await response.arrayBuffer();
-  const { error } = await supabase.storage.from(bucket).upload(path, arrayBuffer, { contentType });
-  if (error) throw error;
+  await uploadBytes(bucket, path, await response.arrayBuffer(), contentType);
+}
+
+/**
+ * Best-effort, as Storage's remove() was: used to clean up a file whose
+ * row never got written. Never throws; a file left behind is unreferenced,
+ * so the daily unused-media cleanup removes it.
+ */
+export async function deleteMedia(bucket: string, path: string): Promise<void> {
+  await callMedia({ action: 'delete', kind: bucket, path }).catch(() => undefined);
 }
 
 /**
@@ -389,47 +439,48 @@ export function mediaKindFromPath(path: string): 'image' | 'video' {
   return /\.mp4$/i.test(path) ? 'video' : 'image';
 }
 
-/** Long enough to scroll a list without re-signing; short enough that a leaked URL dies quickly. */
-export const SIGNED_URL_TTL_SECONDS = 60 * 60;
-
 /**
  * An expo-image `source` for a media URL, cached by what the URL points at
  * rather than by the URL itself.
  *
- * Every signed URL carries a fresh token, so each feed load, refresh or page
- * produced a new URL for the same photo, and expo-image, which caches by URL,
- * never got a hit: on a Galaxy A14, 11 photos were downloaded 155 times over
- * a day of use, and one scroll through the Grit Club feed re-downloaded 9
- * photos 21 times. The cache key is the bucket and path from the signed URL.
- * That's safe because every upload path ends in a fresh `randomId()`, so a
- * path never points at different bytes. Signing still gates access: without
- * a URL the app can't show the image at all.
+ * Every signed URL carries a fresh signature, so each feed load, refresh or
+ * page produced a new URL for the same photo, and expo-image, which caches
+ * by URL, never got a hit: on a Galaxy A14, 11 photos were downloaded 155
+ * times over a day of use, and one scroll through the Grit Club feed
+ * re-downloaded 9 photos 21 times. The cache key is the kind and path from
+ * the URL. That's safe because every upload path ends in a fresh
+ * `randomId()`, so a path never points at different bytes. Signing still
+ * gates access: without a URL the app can't show the image at all.
  *
- * Anything that isn't a signed storage URL (a local file:// or content://
- * URI from the picker or camera) is passed through, cached by URI as before.
- * Tied to Supabase Storage's `/object/sign/<bucket>/<path>` URL shape, which
- * is why it lives next to signBucketUrls: the R2 migration changes both.
+ * Since Phase 11 slice 6 the URL is a presigned S3 one, on R2 or the local
+ * stand-in: `…/chasien-media/<kind>/<path>?X-Amz-…&X-Amz-Signature=…`.
+ * Anything else (a local file:// or content:// URI from the picker or
+ * camera) is passed through, cached by URI as before.
  */
 export function cachedImageSource(uri: string): { uri: string; cacheKey?: string } {
-  const match = /\/storage\/v1\/object\/sign\/([^?]+)/.exec(uri);
+  if (!/[?&]X-Amz-Signature=/.test(uri)) return { uri };
+  const match = /\/((?:post|story|message|room|profile)-media\/[^?]+)/.exec(uri);
   return match ? { uri, cacheKey: decodeURIComponent(match[1]) } : { uri };
 }
 
+/** The `media` function signs at most this many paths a request. */
+const MAX_PATHS_PER_SIGN = 100;
+
 /**
- * Batch-signs storage paths for display. Returns a path -> URL map;
- * paths that fail to sign are simply absent, so a single broken item
- * degrades to a missing image/voice note rather than failing a whole
- * list's render.
+ * Batch-signs storage paths for display (an hour each, set by the `media`
+ * function). Returns a path -> URL map; paths the caller may not read, or
+ * that fail to sign, are simply absent, so a single broken item degrades
+ * to a missing image/voice note rather than failing a whole list's render.
  */
 export async function signBucketUrls(bucket: string, paths: string[]): Promise<Map<string, string>> {
   const signed = new Map<string, string>();
-  if (paths.length === 0) return signed;
-
-  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
-  if (error || !data) return signed;
-
-  for (const item of data) {
-    if (item.path && item.signedUrl) signed.set(item.path, item.signedUrl);
+  const unique = [...new Set(paths.filter((p) => p.length > 0 && p.length <= 200))];
+  for (let i = 0; i < unique.length; i += MAX_PATHS_PER_SIGN) {
+    const chunk = unique.slice(i, i + MAX_PATHS_PER_SIGN);
+    const data = await callMedia<{ urls?: Record<string, string> }>({ action: 'sign_read', kind: bucket, paths: chunk }).catch(
+      () => null,
+    );
+    for (const [path, url] of Object.entries(data?.urls ?? {})) signed.set(path, url);
   }
   return signed;
 }

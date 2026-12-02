@@ -203,9 +203,374 @@ banned or pending sub-group member still got its files.
 - running-locally: gotcha 13 sharpened, 17 new;
 - the tests README: 645 checks.
 
+### 8. Committed and pushed 6.1 and 6.2
+- **Commit `8433bcb`,** "Phase 11 slice 6.1 and 6.2: R2 set up, and
+  the file gate built beside Supabase Storage". 17 files.
+- **No co-author line. Pushed:** `main` = `origin/main`.
+- **Scanned first:**
+  - none of the three R2 values appears in any of the 17 files (checked
+    by comparing, without printing them);
+  - the only matches were the local stack's `supabase-demo` keys and the
+    seed's `password123`, which the other live tests already carry.
+- **`supabase/.env.r2.local`** and `mobile/.env.development.local`
+  stay ignored.
+- **No CI run:** `mobile-ci` runs only on changes under `mobile/`.
+- **The stricter chat-file rule:** asked to confirm. Kept as built
+  unless you say otherwise.
+
+### 9. The stricter chat-file rule, confirmed
+**You said:** "im ok with the decision". So these stay:
+- chat files need an approved, unbanned participant;
+- only `.jpg`, `.mp4` and `.m4a`.
+
+The decision-log entry for 6.2 says so.
+
+### 10. 6.3 planned
+**You said:** go ahead with the plan.
+
+**What still touches Supabase Storage directly:**
+- **The app:** only `lib/mediaUtils.ts`, `lib/media.ts` and
+  `lib/roomMedia.ts`. Nothing in screens or components.
+  - `lib/supabase.ts`'s `fetchWithTimeout` gives a 5-minute timeout
+    only to Storage-shaped upload URLs (`/storage/v1/object/…`). A
+    presigned PUT needs it too.
+- **The database:** `account_storage_paths()` (`20260922120000`), the
+  quota policy with `within_upload_quota()` (`20261002140200`),
+  `unused_media()` (`20261002140300`), and the 18 policies on
+  `storage.objects`.
+- **Edge Functions:** `cleanup-expired-stories`,
+  `cleanup-unused-media`, `delete-account`, `moderate`.
+- **Tests:**
+  - `phase10_slice2_live.js` (upload and sign, member against
+    outsider);
+  - `phase10_slice6_suite.js` (the quota on `storage.objects`, the
+    unused files);
+  - `phase10_slice6_live.js` (26 MB refused, the 51st upload refused,
+    the allowance back after deleting);
+  - `security_invariants.js` ("uploads are capped by a restrictive
+    policy", and `within_upload_quota` in the app's function list).
+
+**Plan given in the chat.**
+
+### 11. 6.3 built, and checked on the local stack
+**You said:** "ok, build 6.3".
+
+**A correction first.** `storage.objects` had **16** policies, not
+18: 15 rules (5 kinds × read, upload, delete) and the daily limit. The
+"18" came from counting policy lines across old migrations, one of them
+a drop. Fixed in the decision-log, roadmap, the 6.2 migration's
+comment, the suite and the tests README. The older journal entries keep
+the old number.
+
+**Migration `20261202130000_media_switch.sql`:**
+- `unused_media()` and `account_storage_paths()` read `media_files`,
+  with the same rules, returning `(kind, path)`.
+- The 16 policies on `storage.objects` are dropped, and
+  `within_upload_quota()` with them.
+- Tested in a rolled-back `psql` transaction first, then applied
+  locally: 0 policies left.
+- Checked first that nothing else reads `storage.objects`.
+  `create_post` checks only a path's shape.
+
+**Edge Functions on `_shared/storage.ts`:**
+- **`cleanup-expired-stories`:** deletes the files, then the stories,
+  then the rows.
+- **`cleanup-unused-media`:** per file, the file then its row. A failed
+  one keeps its row for tomorrow.
+- **`delete-account`:** the files, then their rows. A failed one keeps
+  its row, and the daily cleanup retries.
+- **`moderate`:** returns a full presigned URL (10 minutes) per file
+  that still has a row. It used to return a Supabase path for the app
+  to finish.
+- **`presignRead`** takes an optional time-to-live.
+
+**The app:**
+- **`lib/supabase.ts`:** `fetchWithTimeout` is exported, and a PUT to a
+  presigned URL counts as an upload (5 minutes).
+- **`lib/mediaUtils.ts`:**
+  - `callMedia()`: an HTTP refusal becomes its sentence; a fetch error
+    is rethrown as it is, so `errorMessage()` still says "No
+    connection";
+  - `uploadBase64` and `uploadLocalFile` sign, then PUT the bytes;
+  - `signBucketUrls` goes in chunks of 100;
+  - `cachedImageSource` matches the presigned URL;
+  - the new `deleteMedia()` never throws.
+- **`lib/media.ts`, `lib/roomMedia.ts`:** the deletes go through it.
+  Neither imports `supabase` any more.
+- **`lib/reports.ts`:** uses the full URL as it comes.
+- **Checks:** typecheck and lint clean; the compiler check shows 123
+  components, 0 skipped.
+
+**Tests:**
+- **`security_invariants`:** "no policy on `storage.objects`" replaces
+  "uploads are capped by a restrictive policy", and
+  `within_upload_quota` is out of the app's list.
+- **`phase10_slice6_suite`:** the quota checks moved to the 6.2 suite
+  (61 → 58), and the unused-file checks insert into `media_files`.
+- **`phase10_slice2_live`:** upload and read through `media`, and
+  account deletion now also checks the file is gone (`404`), with its
+  row (19 → 22).
+- **`phase10_slice6_live`:** 26 MB, the 51st upload (`429`) and the
+  allowance back after deleting, all through `media`.
+- **`phase11_slice6_live`:** the daily cleanup, the story cleanup and
+  an admin's evidence URL (23 → 33).
+
+**A slip of mine, caught:**
+- One diagnostic command ran each live script twice. The second runs
+  collided with the first runs' Rooms (duplicate slug) and looked like
+  failures.
+- After cleaning up, each ran once and passed. The leftover throwaway
+  account from that double run had gone by the time I checked.
+
+**`run.js --live`: 655 of 655,** with the data before and after the
+same.
+
+**Moving to the A14:**
+- `mobile/.env.development.local` renamed to `.env.hosted.local`: still
+  gitignored, and Expo doesn't load it. So the app uses `.env.local`,
+  the laptop. To go back to production, rename it back.
+- Metro started with `--clear`.
+- The phone wasn't connected.
+
+### 12. On the A14: 4 of 9 kinds tested so far, and a feed request
+**Set up:** `adb reverse` for 8081 and 54321, the app restarted, and
+the bundle built in 68 s against the local stack.
+
+**You:** "everything works". The database shows:
+
+| Account | Kind | Type | When |
+|---|---|---|---|
+| maraclimbs | post-media | jpeg | 11:59 |
+| maraclimbs | post-media | mp4 | 12:00 |
+| maraclimbs | room-media | jpeg | 12:01 |
+| maraclimbs | room-media | jpeg | 12:01 |
+
+- The files are in the local `chasien-media` bucket.
+- 0 new files in the old buckets, so nothing went round the gate.
+- **Not yet tried:**
+  - a story (0 new);
+  - a chat photo or voice note (0 new);
+  - a profile picture (mara's avatar is unset).
+
+  Each of those runs under a different rule, chat under the stricter
+  one.
+
+**Your request:**
+- feed videos play by themselves;
+- a mute button at the bottom right;
+- a tap still opens the clips viewer (that works).
+
+**Today:** a feed clip sits paused on its first frame, with no
+controls (`videoControls` off for clips), and a tap opens the clips
+viewer. `CarouselVideoSlide` in `components/PostMediaCarousel.tsx`
+pauses it whenever its slide isn't the active one.
+
+**Read for a plan:**
+- **The feed** (`app/c/[communityId]/index.tsx`) has no "which post is
+  on screen" tracking yet. Only `clips.tsx` and the carousel itself use
+  `onViewableItemsChanged`.
+- **The icon set** (`components/Icon.tsx`) has no speaker icons.
+- **Buffering:** `VIDEO_BUFFER_OPTIONS` caps it at 5 s ahead and 16 MB.
+- **There's no video cache yet.** That's the APK Beta Phase's first
+  item. So a clip scrolled past downloads again, and a looping clip
+  downloads again on each loop.
+
+**Plan given in the chat.** No backend change.
+
+### 13. Autoplay: option A
+**You chose A:** build autoplay together with the clip cache, after
+6.4. Option B (now, playing once until the cache) was set aside.
+- **`docs/roadmap.md`:** the APK Beta Phase's clip item gains "Autoplay
+  in the feed, built with the cache", with the behaviour, the files and
+  the reason.
+
+### 14. The rest of the kinds, on the A14
+**You:** "i tried all the three". The database shows:
+- `story-media`: a photo (183 KB);
+- `message-media`: a voice note (`audio/m4a`, 55 KB);
+- `profile-media`: a banner (3 KB).
+
+So all five kinds went through the gate, all under `chasien-media`,
+and none into the old buckets.
+
+**Not tried:** a story video, a chat photo, a profile picture. Each
+uses the same code path as one that passed:
+- a story video goes through `uploadLocalFile`, like the post clip;
+- a chat photo through `uploadBase64`, like the post photo;
+- a profile picture through the same function as the banner.
+
+**Docs for 6.3:**
+- **`CLAUDE.md` "Media":** the `media` function, the gate, the local
+  stand-in, and production on R2 from 6.4.
+- **The decision-log:** "Slice 6.3".
+- **The roadmap:** 6.3 ticked.
+- **Architecture:** the media row.
+- **The tests README:** 655 checks; four rows updated.
+
+### 15. 6.4 started: the read-only checks
+**You said:** "start the 6.4" (the plan in the chat).
+- **`db push --remote --dry-run`:** exactly `20261202120000_media_gate`
+  and `20261202130000_media_switch`, no seeds.
+- **Production (read-only):**
+  - 92 migrations, the newest `20261201120000`;
+  - **0 files in Supabase Storage**, so nothing to move;
+  - the 16 old `storage.objects` policies still there;
+  - 2 accounts, 0 Rooms.
+- **Function secrets (names only):** no `STORAGE_S3_*` yet, so nothing
+  is overwritten.
+- **6.3 isn't committed yet.** Asked again whether to commit it before
+  production.
+
+### 16. The three production writes
+**You said:** "do the three production writes". 6.3 stays uncommitted
+for now, by your choice.
+1. **The R2 settings.**
+   - A temporary file in Claude's temporary folder was built from
+     `supabase/.env.r2.local` without printing a value:
+     `STORAGE_S3_ENDPOINT` (`https://<account id>.r2.cloudflarestorage.com`),
+     `STORAGE_S3_REGION=auto`, `STORAGE_S3_ACCESS_KEY_ID`,
+     `STORAGE_S3_SECRET_ACCESS_KEY`, `STORAGE_S3_BUCKET=chasien-media`.
+   - `supabase secrets set --env-file … --remote --yes`: 5 set.
+   - The file was deleted straight after.
+2. **`supabase db push --remote --yes`:** applied `20261202120000` and
+   `20261202130000`.
+3. **`supabase functions deploy media cleanup-expired-stories
+   cleanup-unused-media delete-account moderate --use-api --remote
+   --yes`:** each bundled with `_shared/storage.ts`.
+
+**Checked read-only afterwards:**
+- 94 migrations, the newest `20261202130000`;
+- 0 `storage.objects` policies, and `within_upload_quota()` gone;
+- `media_access()` and `authorize_media_upload()` run for the service
+  role only;
+- `media_files` exists, with 0 rows;
+- over HTTPS, `media` answers `401` to no key and to the anon key with
+  no session.
+
+**The app back on production:**
+- `.env.hosted.local` renamed back to `.env.development.local`;
+- `adb reverse tcp:54321` removed, so the phone can't reach the laptop
+  by mistake;
+- **the old Metro survived `TaskStop`** (its `node` child, process 9332,
+  kept port 8081). Checked it was Metro's command line, then stopped
+  it;
+- Metro restarted with `--clear`, loading `.env.development.local`
+  first. The bundle built in 37 s.
+
+**R2 before the test** (`list.mjs`, read-only, in Claude's temporary
+folder): **0 files.**
+
+### 17. The production test so far, and a layout bug in posts
+**You tested as `thenuja`, in a public Room "Test",** not with a `+test`
+account.
+- **Production (read-only):**
+  - 2 posts by `thenuja`: a clip, and a video plus a photo;
+  - 3 rows in `media_files`;
+  - **R2 holds 3 files, 1,608 KB** (`list.mjs`).
+- **So uploads to R2 work on production.**
+
+**"No notifications on the phone":**
+- production had created **0 notifications** in 3 hours, so there was
+  nothing to send;
+- the phone's push token belongs to `thenuja` (12:15:55);
+- the app shows notifications even in the foreground
+  (`shouldShowBanner: true`).
+
+Notifications come from *other people's* actions. `thenu` asking to
+join a Room of yours would make one.
+
+**"didnt you fix the autoplaying":** not yet, by your choice A (with the
+clip cache, after 6.4).
+
+**"the size seems broken" — the bug** (in the screenshot):
+- the two-item post's box was a narrow column at the card's left edge;
+- **cause, in `PostMediaCarousel.tsx`:** the box was `width: '100%'`
+  plus `aspectRatio` plus `maxHeight`. A video in a regular post keeps
+  its own shape (it isn't cropped to a feed shape), and a screen
+  recording is about 1 : 2.2. Once the cap bit, the layout engine kept
+  the ratio and gave up the width;
+- **old, and not R2's doing:** any portrait video in a regular post,
+  and portrait photos on short screens;
+- **fixed (you OK'd it):**
+  - the box measures its width and sets height = min(width ÷ shape,
+    cap);
+  - before the first layout it uses the ratio alone (no cap), so the
+    first layout measures the full width;
+  - the `cardHeight` state is gone (the height is computed);
+  - a video's stored `videoAspect`, when there is one, now wins over
+    its raw track size;
+- **checked:** typecheck and lint clean, compiler 123/0. Screenshots on
+  the A14 after Fast Refresh: the clip post full width as before; the
+  two-item post full width, the video letterboxed with dark side bars.
+
+**The "Test" Room:** you chose invite-only. You'll switch it in its
+settings, and Claude checks it read-only.
+
+**A web error, open:**
+- Metro's log has `Web ERROR` with an empty message, its code frame on
+  the carousel's `FlatList` (`PostMediaCarousel.tsx:223`), from
+  `RoomHome` in the browser;
+- **not CORS:** on the web, expo-image only `fetch()`es an image that
+  has headers (`node_modules/expo-image/src/web/hooks.ts`). Ours have
+  none, so it uses a plain `<img>`;
+- **not yet known** whether it came before or after the layout change.
+
+### 18. The production test finished, and slice 6 closed
+**You:** "I tested all the things". Production (read-only):
+
+| Kind | `media_files` | R2 |
+|---|---|---|
+| post-media | 4 (jpeg, mp4) | 4 files, 1,674 KB |
+| message-media | 2 (jpeg, m4a) | 2, 96 KB |
+| profile-media | 2 | 2, 60 KB |
+| room-media | 1 | 1, 17 KB |
+| story-media | 1 | 1, 88 KB |
+
+- **"Test" is `invite` now.** Its banner is set, its picture isn't;
+  `thenuja`'s profile picture and banner are both set.
+- **4 notifications, all for `thenu`** (3 `new_post`, 1 `new_story`),
+  plus 2 chat events. Each push call answered "no registered devices":
+  `thenu` is on the web, and the phone is registered to `thenuja`.
+  Correct behaviour.
+- **The web error didn't come back.** Metro shows the web app
+  reloading with the fix (lines 45–51) and no `ERROR` after it.
+
+**Docs:**
+- **`CLAUDE.md` "Media":** production on R2 since 2026-12-02.
+- **`docs/architecture.md`:** the media row rewritten for R2.
+- **`docs/roadmap.md`:**
+  - "Current focus" says Phase 11 is done (one put-off check), next the
+    APK Beta Phase;
+  - slice 6 and 6.4 ticked, with the details;
+  - "R2 bucket provisioned" ticked.
+- **`docs/hosting.md` step 10:**
+  - done;
+  - the five secrets, the push-then-deploy order, "CORS not set" and
+    why;
+  - how to list the bucket, and how to rotate the key.
+- **`docs/decision-log.md`:** "Slice 6.4", with the layout bug.
+
+**One slip:** a `node -e` edit of the roadmap broke on apostrophes
+inside bash single quotes, and changed nothing. The same edits were
+made with the editor instead.
+
+### 19. "When will we do the autoplay?", and the commit
+**Autoplay: next.** It's the APK Beta Phase's first item, with the clip
+cache (option A).
+- **Suggested split:** do the cache and autoplay first (no new native
+  library). Compression needs one, and so a new dev client, so it comes
+  separately, with your OK.
+
+**You said:** "Commit and push".
+- **Scanned:** none of the three R2 values or the production anon key
+  appear in any of the 26 files (compared, not printed), and no
+  personal details.
+- **One commit, no co-author line, pushed:** 6.3, the layout fix, the
+  6.4 docs and this journal.
+
 ### What's next
-- Report to you. Commit when you say.
-- Then the plan for 6.3, the switch.
+- The plan for the clip cache and feed autoplay, for your OK.
+- **Later:** the put-off sign-up with someone else's email.
 
 ---
 

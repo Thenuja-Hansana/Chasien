@@ -32,7 +32,9 @@ const AUTHENTICATED_FUNCTIONS = [
   'search_profiles', 'set_room_notifications_muted', 'start_dm', 'text_is_allowed', 'toggle_post_pin', 'vote_poll',
   // evaluated by policies
   'is_blocked_with', 'is_conversation_participant', 'is_room_admin', 'is_room_member', 'is_room_moderator', 'is_room_owner',
-  'within_upload_quota',
+  // (within_upload_quota went with the storage.objects policies, 20261202130000:
+  // the daily limit is in authorize_media_upload(), which only the media
+  // Edge Function calls.)
 ];
 
 /** Text nobody outside the database writes, so it carries no length rule. */
@@ -194,7 +196,13 @@ invariant(
 section('files and realtime');
 invariant('no storage bucket is public', `select id::text from storage.buckets where public`);
 invariant('every bucket limits file size and file type', `select id::text from storage.buckets where file_size_limit is null or allowed_mime_types is null`);
-invariant('uploads are capped by a restrictive policy', `select 'storage.objects has no restrictive INSERT policy' where not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and cmd = 'INSERT' and permissive = 'RESTRICTIVE')`);
+// Phase 11 slice 6 (20261202130000): every file goes through the `media`
+// Edge Function, which checks access and the limits and signs a URL. A
+// policy on storage.objects would be a second way in that skips all that.
+invariant(
+  'Supabase Storage is closed to the app: no policy on storage.objects (files go through the media function)',
+  `select policyname::text || ' (' || cmd || ')' from pg_policies where schemaname = 'storage' and tablename = 'objects'`,
+);
 invariant(
   `Realtime publishes exactly ${REALTIME_TABLES.join(', ')}`,
   `select coalesce(p.tablename::text, w.n) || case when p.tablename is null then ' (expected, not published)' else ' (published, not expected)' end

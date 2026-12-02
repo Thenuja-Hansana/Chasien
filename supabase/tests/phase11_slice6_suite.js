@@ -1,6 +1,6 @@
 // Phase 11 slice 6.2: the gate files go through on R2 (20261202120000).
 //
-// media_access() has to say what the 18 storage.objects policies said,
+// media_access() has to say what the 15 storage.objects policies said,
 // rule for rule, because once files are on R2 it is the only thing that
 // does. Each rule is checked here for who it must let through and who it
 // must not: a member, a moderator, a Room admin, the owner, a pending

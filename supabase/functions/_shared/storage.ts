@@ -112,9 +112,9 @@ export function presignUpload(key: string, contentType: string, sizeBytes: numbe
   return presign('PUT', key, UPLOAD_URL_TTL_SECONDS, { 'content-type': contentType, 'content-length': String(sizeBytes) });
 }
 
-/** A read URL for one file. */
-export function presignRead(key: string) {
-  return presign('GET', key, READ_URL_TTL_SECONDS);
+/** A read URL for one file. Shorter where it should die sooner (an admin's look at reported media). */
+export function presignRead(key: string, ttlSeconds = READ_URL_TTL_SECONDS) {
+  return presign('GET', key, ttlSeconds);
 }
 
 /** Deletes files (missing ones count as deleted). Returns the keys that failed. */

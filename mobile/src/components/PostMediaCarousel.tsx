@@ -58,6 +58,15 @@ export type CarouselMediaItem = PostMediaItem & { cropAspectRatio?: number };
  * shape known up front instead of read from the loaded file: the box
  * takes the first slide's crop ratio, and each slide is drawn as its own
  * crop (a `cover` image in a box of that ratio) letterboxed inside it.
+ *
+ * The box is always the card's full width, with its height worked out
+ * here: width ÷ the shape, capped. It used to be `width: '100%'` with
+ * `aspectRatio` and `maxHeight` left to the layout engine, which, once the
+ * cap bit, kept the ratio and gave up the width: a tall video in a post (a
+ * screen recording, about 1 : 2.2, or any 9:16 phone video) drew as a
+ * narrow column at the card's left edge (found 2026-12-02 on the A14).
+ * Measured instead, the box keeps the full width and the media letterboxes
+ * inside it, which is what the rule above always said.
  */
 export default function PostMediaCarousel({
   media,
@@ -101,20 +110,23 @@ export default function PostMediaCarousel({
 
   const [aspectRatio, setAspectRatio] = useState(1);
   const [cardWidth, setCardWidth] = useState(0);
-  const [cardHeight, setCardHeight] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
 
   const handleLayout = (event: LayoutChangeEvent) => {
     setCardWidth(event.nativeEvent.layout.width);
-    setCardHeight(event.nativeEvent.layout.height);
   };
 
   // A known crop ratio wins over the natural-size state below, and is read
   // fresh every render, so removing the first slide in the composer
-  // reshapes the box to the new first slide immediately.
+  // reshapes the box to the new first slide immediately. A video's stored,
+  // rotation-corrected aspect wins over its raw track size for the same
+  // reason (see onVideoNaturalSize).
   const fillsClip = clipFill && media[0]?.kind === 'video';
   const clipBoxShape = fillsClip ? clipShape(media[0].framing, media[0].videoAspect) : null;
-  const boxAspectRatio = clipBoxShape ? feedShapeAspectRatio(clipBoxShape) : (media[0]?.cropAspectRatio ?? aspectRatio);
+  const firstVideoAspect = media[0]?.kind === 'video' && media[0].videoAspect && media[0].videoAspect > 0 ? media[0].videoAspect : null;
+  const boxAspectRatio = clipBoxShape ? feedShapeAspectRatio(clipBoxShape) : (media[0]?.cropAspectRatio ?? firstVideoAspect ?? aspectRatio);
+  // Full width, height from the shape, capped (see the comment above).
+  const boxHeight = cardWidth > 0 ? Math.min(cardWidth / boxAspectRatio, maxHeight) : 0;
   // Removing the last slide can leave activeIndex one past the end until
   // FlatList reports the new visible slide.
   const shownIndex = Math.min(activeIndex, Math.max(media.length - 1, 0));
@@ -159,19 +171,19 @@ export default function PostMediaCarousel({
           onNaturalSize={index === 0 ? handleFirstVideoSize : undefined}
           fill={
             clipBoxShape
-              ? { shape: clipBoxShape, framing: item.framing ?? null, videoAspect: item.videoAspect ?? null, boxWidth: cardWidth, boxHeight: cardHeight }
+              ? { shape: clipBoxShape, framing: item.framing ?? null, videoAspect: item.videoAspect ?? null, boxWidth: cardWidth, boxHeight }
               : undefined
           }
         />
       );
     }
-    if (item.cropAspectRatio && cardHeight > 0) {
+    if (item.cropAspectRatio && boxHeight > 0) {
       // `contain` for the crop box, `cover` for the photo inside it —
       // together they draw exactly the centered crop the upload will
       // make, letterboxed the way the posted file will be.
       const crop = item.cropAspectRatio;
       const cropBox =
-        crop >= cardWidth / cardHeight ? { width: cardWidth, height: cardWidth / crop } : { width: cardHeight * crop, height: cardHeight };
+        crop >= cardWidth / boxHeight ? { width: cardWidth, height: cardWidth / crop } : { width: boxHeight * crop, height: boxHeight };
       return (
         <View style={[slideStyle, styles.cropSlide]}>
           <Image source={cachedImageSource(item.url)} style={cropBox} contentFit="cover" />
@@ -193,7 +205,10 @@ export default function PostMediaCarousel({
   if (media.length === 0) return null;
 
   const content = (
-    <View style={[styles.wrap, { aspectRatio: boxAspectRatio, maxHeight }]} onLayout={handleLayout}>
+    // Before the first layout there's no width to work from, so the ratio
+    // alone gives the box a height (no cap: with a cap the engine would
+    // narrow it, and this first layout is what measures the full width).
+    <View style={[styles.wrap, cardWidth > 0 ? { height: boxHeight } : { aspectRatio: boxAspectRatio }]} onLayout={handleLayout}>
       <FlatList
         horizontal
         pagingEnabled

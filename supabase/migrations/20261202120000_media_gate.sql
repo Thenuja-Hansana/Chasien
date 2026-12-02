@@ -1,6 +1,6 @@
 -- Phase 11 slice 6.2: the gate files will go through on Cloudflare R2.
 --
--- Files live in Supabase Storage today, and 18 RLS policies on
+-- Files live in Supabase Storage today, and 15 RLS policies on
 -- storage.objects decide who may read, upload and delete them (the five
 -- *_storage migrations, 20260908130200 and 20261002140200). R2 knows
 -- nothing about Rooms: anyone holding a valid presigned URL gets the file.

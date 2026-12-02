@@ -1,7 +1,8 @@
 // Phase 9: app-admin actions that need the service role — suspending and
 // un-suspending an account (Supabase Auth's admin API, which SQL can't
 // reach), and signing a report's media so the admin can see the evidence
-// (storage policies only let a Room's members read its media). Everything
+// (only a Room's members may read its media; since Phase 11 slice 6 the
+// URL is a presigned R2 one, from _shared/storage.ts). Everything
 // else an app admin does (reading reports, resolving them, removing
 // content) is plain RLS / SECURITY DEFINER functions; see
 // supabase/migrations/20260921120100_reports.sql.
@@ -18,6 +19,7 @@
 // an admin can see — and so no way to lift it from the app.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { objectKey, presignRead, type Kind } from '../_shared/storage.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,11 +38,12 @@ type Action =
   | { action: 'unsuspend_user'; user_id: string }
   | { action: 'sign_report_media'; report_id: string };
 
-// Which private bucket a reported thing's media lives in. Media stays
-// behind membership-gated storage policies, and an app admin usually
-// isn't a member of the Room a report came from — so this function signs
-// it for them, but only the paths recorded in that report's snapshot.
-const MEDIA_BUCKET: Record<string, string> = {
+// Which kind of file a reported thing's media is (the old bucket names,
+// now key prefixes on R2). Media is for a Room's members only, and an app
+// admin usually isn't a member of the Room a report came from — so this
+// function signs it for them, but only the paths recorded in that report's
+// snapshot.
+const MEDIA_KIND: Record<string, Kind> = {
   post: 'post-media',
   story: 'story-media',
   message: 'message-media',
@@ -144,15 +147,21 @@ async function suspend(admin: AdminClient, actorId: string, targetId: string, re
 
 // The evidence a report captured, viewable by the admin reviewing it. Paths
 // come from the report's own server-written snapshot, never from the
-// request, so this can't be used to sign arbitrary storage objects. A path
-// whose object has since been deleted (an expired story, say) just comes
-// back without a URL.
+// request, so this can't be used to sign arbitrary files. A file that has
+// since been deleted (an expired story, say) has no media_files row any
+// more and comes back without a URL.
+//
+// The URL is a full presigned R2 one (locally, on 127.0.0.1:54321, through
+// the stand-in). Before Phase 11 slice 6 this returned only a Supabase
+// Storage path and token for the app to prefix with its own Supabase URL,
+// because this function's own SUPABASE_URL is the Docker-internal one
+// locally; _shared/storage.ts signs for the address the app uses.
 async function signReportMedia(admin: AdminClient, reportId: string) {
   if (!reportId) return json({ error: 'Missing report_id.' }, 400);
   const { data: report } = await admin.from('reports').select('target_type, content_snapshot').eq('id', reportId).maybeSingle();
   if (!report) return json({ error: 'Report not found.' }, 404);
 
-  const bucket = MEDIA_BUCKET[report.target_type as string];
+  const kind = MEDIA_KIND[report.target_type as string];
   const snapshot = (report.content_snapshot ?? {}) as Record<string, unknown>;
   const paths = [
     ...(Array.isArray(snapshot.media) ? (snapshot.media as unknown[]) : []),
@@ -160,21 +169,23 @@ async function signReportMedia(admin: AdminClient, reportId: string) {
     snapshot.image_url,
     snapshot.voice_url,
   ].filter((p): p is string => typeof p === 'string' && p.length > 0);
-  if (!bucket || paths.length === 0) return json({ media: [] });
+  if (!kind || paths.length === 0) return json({ media: [] });
 
-  const { data, error } = await admin.storage.from(bucket).createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
+  const { data: stored, error } = await admin.from('media_files').select('path').eq('kind', kind).in('path', paths);
   if (error) return json({ error: error.message }, 500);
-  // Path and token only, not the full URL: this function's SUPABASE_URL is
-  // whatever address it reaches the gateway by — locally that's
-  // http://kong:8000, inside Docker, which no phone or browser can
-  // resolve (found in testing). The app prefixes its own Supabase URL.
-  return json({
-    media: (data ?? []).map((item) => {
-      if (!item.signedUrl) return { path: item.path, signedPath: null };
-      const u = new URL(item.signedUrl);
-      return { path: item.path, signedPath: u.pathname + u.search };
-    }),
-  });
+  const present = new Set(((stored ?? []) as { path: string }[]).map((f) => f.path));
+  try {
+    return json({
+      media: await Promise.all(
+        paths.map(async (path) => ({
+          path,
+          url: present.has(path) ? await presignRead(objectKey(kind, path), SIGNED_URL_TTL_SECONDS) : null,
+        })),
+      ),
+    });
+  } catch {
+    return json({ error: 'File storage is unavailable right now. Try again.' }, 503);
+  }
 }
 
 async function unsuspend(admin: AdminClient, actorId: string, targetId: string) {

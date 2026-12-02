@@ -11,8 +11,13 @@ file tracks *progress*, that one tracks *why*. Re-order tasks within a
 phase freely; don't reorder phases without a reason, they're dependency
 -ordered on purpose.
 
-**Current focus (2026-11-10): Phase 11 — Production backend & real
-email.** Phases 0-10 are done. Phase 10 (Hardening) closed on 2026-11-10
+**Current focus (2026-12-02): Phase 11 is done,** apart from one
+put-off check (a sign-up with someone else's email). Next: the APK Beta
+Phase, starting with the clip cache and feed autoplay. What follows is
+the Phase 11 summary from 2026-11-10, kept as written.
+
+**(2026-11-10) Phase 11 — Production backend & real email.** Phases 0-10
+are done. Phase 10 (Hardening) closed on 2026-11-10
 after ten slices: the security half (slices 1-7) is re-checkable with
 `node supabase/tests/run.js --live`; slice 8 added error screens and
 crash reporting that stays off until a Sentry key is set; slices 9 and 10
@@ -47,7 +52,11 @@ Supabase project and sends real email from `chasien.com`.
   choice: the exit condition's sign-up with an email address Thenuja
   doesn't control. It's an open item below the slice list, to do before Phase
   11 closes.
-- **Slice 6 (R2):** not started. It's what's next.
+- **Slice 6 (R2):** done (2026-12-02). Production's files are on R2,
+  behind the `media` Edge Function.
+- **Phase 11 is done,** apart from the put-off sign-up check below the
+  slice list. Next: the APK Beta Phase, starting with the clip cache and
+  autoplay.
 
 Day-to-day progress is in `notes/journal.md` (newest day first).
 
@@ -1314,14 +1323,15 @@ down in `docs/hosting.md` as it's done.
         - *the test account was deleted in the app, taking its Room.*
       - *Left: the exit condition's sign-up with someone else's email.
         See decision-log, 2026-12-01.)*
-- [ ] Slice 6 — R2, decided once hosting works
+- [x] Slice 6 — R2, decided once hosting works. **Done 2026-12-02,** in
+      the four sub-slices below. See decision-log, 2026-12-02
       *(2026-11-24: stays before the APK. Testers who share clips would
       go past the free 1 GB of files and 5 GB of downloads during
       testing, because clips are uploaded uncompressed and downloaded
       again on every view. See decision-log, 2026-11-24, and the clip
       item at the top of the APK Beta Phase.)*
       *(2026-12-02: planned and agreed in four sub-slices. R2 has no
-      idea who is in which Room. The 18 RLS policies on
+      idea who is in which Room. The 15 RLS policies on
       `storage.objects` that gate files today move into a `media` Edge
       Function, which checks access and hands out short-lived presigned
       R2 URLs. Journal, 2026-12-01 item 33.)*
@@ -1344,7 +1354,7 @@ down in `docs/hosting.md` as it's done.
           type with no confirm step. See decision-log, 2026-12-02.)*
   - [x] 6.2 — the gate, server only:
         - a `media_files` table;
-        - one access-check function standing in for the 18 policies;
+        - one access-check function standing in for the 15 policies;
         - the upload quota, `unused_media()` and account deletion read
           `media_files`;
         - the `media` Edge Function (sign upload, sign read, delete);
@@ -1361,7 +1371,7 @@ down in `docs/hosting.md` as it's done.
         - *`phase11_slice6_suite.js` (65) and
           `phase11_slice6_live.js` (23); `run.js --live` 645 of 645.*
         - *See decision-log, 2026-12-02.)*
-  - [ ] 6.3 — the app switch:
+  - [x] 6.3 — the app switch:
         - **also (moved from 6.2):** the upload quota, `unused_media()`
           and the account-deletion file list read `media_files`, and the
           old storage.objects quota policy goes;
@@ -1372,11 +1382,45 @@ down in `docs/hosting.md` as it's done.
           module;
         - client uploads into Supabase Storage are closed;
         - the full re-check, and the A14 on the local stack.
-  - [ ] 6.4 — production:
+        *(Done 2026-12-02, local only.*
+        - *`20261202130000`: `unused_media()` and
+          `account_storage_paths()` read `media_files`, and all 16
+          `storage.objects` policies are dropped, `within_upload_quota()`
+          too.*
+        - *The four functions use `_shared/storage.ts`. `moderate` now
+          returns a full presigned URL.*
+        - *The app's seam is switched. `fetchWithTimeout` is exported
+          and gives presigned PUTs the upload timeout.*
+        - *`run.js --live`: 655 of 655.*
+        - *On the A14, as `mara`, every kind went through the gate:
+          post photo and clip, Room picture and banner, story photo,
+          chat voice note, profile banner. Nothing reached the old
+          buckets.*
+        - *See decision-log, 2026-12-02.)*
+  - [x] 6.4 — production:
         - R2 secrets, the bucket's CORS (for the web app), `db push`,
           the function deploys, each with Thenuja's OK;
         - every kind of media on the A14, and a non-member refused;
         - the docs.
+        *(Done 2026-12-02.*
+        - *Five `STORAGE_S3_*` secrets (through a temporary file,
+          deleted), `20261202120000` and `20261202130000` pushed (94
+          migrations), and `media` plus the four file functions
+          deployed.*
+        - *On the A14 as `thenuja`, in a Room "Test", every kind went to
+          R2: posts (a photo, clips), a story, a chat photo and voice
+          note, a profile picture and banner, a Room banner.
+          `media_files` and the bucket agree: 10 and 10.*
+        - *`thenu`, in the browser, joined and saw it.*
+        - *Notifications for `thenu` reached push, which answered "no
+          registered devices" (web only), as it should.*
+        - ***CORS not set.** The phone app doesn't need it, and web
+          reads use `<img>`/`<video>`. A web upload to R2 would need
+          it.*
+        - *"Test" stays, invite-only (Thenuja's choice). The app has no
+          "delete Room", and `thenuja` is kept.*
+        - *Found and fixed in the same test: a tall video in a post drew
+          as a narrow column (`PostMediaCarousel.tsx`).)*
 - [ ] The exit condition's last check, put off by Thenuja on 2026-12-01:
       sign up with the email address of someone else, ideally a
       university address. Then confirm the code arrived (inbox or spam?),
@@ -1523,8 +1567,8 @@ items it closes.
       *hosted* project specifically, not assumed from the local result
       *(2026-12-01: on the A14 and over the API, 16 of 16. See
       decision-log, 2026-12-01.)*
-- [ ] Cloudflare R2 bucket provisioned for real, if Phase 5 hadn't
-      already needed one
+- [x] Cloudflare R2 bucket provisioned for real, if Phase 5 hadn't
+      already needed one *(2026-12-02, slice 6: `chasien-media`.)*
 
 **Exit condition:** someone not on your network — a real phone, a real
 email address you don't control, no `127.0.0.1` or LAN IP anywhere —
@@ -1684,6 +1728,29 @@ code and loads everything from Metro on this laptop.
       - **If the APK has to go out before R2 is done:** Supabase Pro
         ($25 a month, 100 GB of files) covers testing. Check its
         download allowance at sign-up.
+      - **Autoplay in the feed, built with the cache** (added 2026-12-02,
+        Thenuja's request from testing slice 6.3; option A, decided the
+        same day):
+        - A feed clip plays by itself while its post is the one on
+          screen, looping, **muted by default**.
+        - A **mute button at the bottom right** toggles one shared
+          sound setting for every feed video until the app closes.
+          Pressing it doesn't open the clips viewer.
+        - **A tap elsewhere on the video still opens the clips viewer.**
+        - Everything pauses when the screen loses focus or the app goes
+          to the background.
+        - **Files:** `components/Icon.tsx` (speaker icons, none yet), a
+          small `lib/feed-sound.ts`, the Room feed
+          (`app/c/[communityId]/index.tsx`) and a profile's posts
+          (`app/u/[userId]/index.tsx`), which track the post on screen,
+          and `CarouselVideoSlide` in
+          `components/PostMediaCarousel.tsx`.
+        - **Why with the cache, not before:** without it, every clip
+          scrolled past downloads again, and a looping clip downloads
+          again on each loop. That costs the testers' mobile data and
+          battery, even though R2's downloads cost the project nothing.
+          Option B, autoplay now and playing once until the cache, was
+          set aside.
 
 - [ ] `mobile/eas.json` with an `apk` profile (`buildType: "apk"`) for
       sideloading, and a `production` profile (AAB) for Play later, since

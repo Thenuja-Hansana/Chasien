@@ -7,6 +7,141 @@ we're doing now, this file says how we got there.
 
 ---
 
+## 2026-12-02 — Slice 6.4: production on R2, and Phase 11's slices done
+
+**The three production writes** (Thenuja's OK: "do the three production
+writes"):
+1. **Five `STORAGE_S3_*` secrets** through a temporary file outside the
+   repo, built from `supabase/.env.r2.local` without printing a value,
+   deleted straight after.
+2. **`db push --remote`:** `20261202120000` and `20261202130000` (94
+   migrations).
+3. **`functions deploy`:** `media`, `cleanup-expired-stories`,
+   `cleanup-unused-media`, `delete-account` and `moderate`, each bundling
+   `_shared/storage.ts`.
+
+Push first: the functions call the new database functions. Production
+had 0 files in Supabase Storage, so nothing had to move.
+
+**Checked read-only after:**
+- 0 `storage.objects` policies, and `within_upload_quota()` gone;
+- the gate functions run for the service role only;
+- `media` answers `401` to no key and to the anon key with no session;
+- R2 empty, at 0 files.
+
+**On the A14, against production.** Thenuja tested as `thenuja` in a
+public Room "Test", not with a throwaway `+test` account as planned.
+- **Every kind went to R2:** post photo and clips, a story, a chat photo
+  and voice note, a profile picture and banner, a Room banner.
+  `media_files` and a read-only listing of the bucket agree, 10 and 10.
+- **`thenu`, in the browser,** joined the Room and saw the media.
+- **Notifications for `thenu`** reached push, which answered "no
+  registered devices", correctly: `thenu` is on the web only.
+
+**Decided:**
+- **"Test" stays on production, invite-only.** Keeping `thenuja` means
+  keeping its Room, because the app has no "delete Room". Invite-only
+  takes it out of Explore.
+- **No CORS policy on the bucket.** The phone app doesn't need one, and
+  a browser's `<img>`/`<video>` reads don't either. Only a web upload
+  against production would. Checked in expo-image's web source: it
+  `fetch()`es only an image that has headers, and ours have none.
+
+**A bug the test turned up, fixed: a tall video in a post drew as a
+narrow column.**
+- **Cause, in `PostMediaCarousel.tsx`:** the box had `width: '100%'`,
+  `aspectRatio` and `maxHeight`, and the layout engine kept the ratio
+  over the width once the height cap bit.
+- **Who it hit:** a regular post's video keeps its own shape, and a
+  screen recording is about 1 : 2.2. So it hit any portrait video in a
+  regular post, and portrait photos on short screens. Not R2's doing;
+  it was always there.
+- **Fix:** the box measures its width and sets height = min(width ÷
+  shape, cap), and the media letterboxes inside. A video's stored
+  `videoAspect` now wins over its raw track size.
+- **Checked** on the A14: the post is full width, and a clip is
+  unchanged.
+
+**Seen, not solved:** one `Web ERROR` with an empty message in Metro's
+log, its frame on the carousel's `FlatList`, before the fix loaded. It
+didn't come back after the web app reloaded with the fix. Look again if
+it reappears.
+
+**With this, Phase 11's slices are all done.** Left: the sign-up with
+someone else's email, which Thenuja put off. Next is the APK Beta Phase:
+the clip cache with feed autoplay first (option A, 2026-12-02).
+
+---
+
+## 2026-12-02 — Slice 6.3: the app goes through the gate, and Supabase Storage is closed to it
+
+The switch, on the local stack. Production is still on the pre-6.3 setup
+until 6.4.
+
+**Decided:**
+- **All 16 `storage.objects` policies dropped**, the 15 per-kind rules
+  and the restrictive 50-a-day one, with `within_upload_quota()`
+  (`20261202130000`).
+  - Leaving any would be a second way in, round the size, type, rule
+    and quota checks in `authorize_media_upload()`.
+  - The security re-check now holds it: "no policy on
+    `storage.objects`".
+  - The five old buckets stay, empty (production never had a file in
+    them).
+  - (An earlier count of "18 policies" in these docs was wrong. It
+    counted policy lines across migrations, one of them a drop.)
+- **`unused_media()` and `account_storage_paths()` read `media_files`,
+  same rules,** and return `(kind, path)`.
+  - A row whose upload URL was never used has no file and nothing
+    references it, so the daily cleanup takes it.
+  - Deleting a missing file counts as done.
+- **Every function that deletes files deletes the file first, then its
+  row.** A failure keeps the row, so the daily cleanup (or the next
+  hourly run, for stories) tries again. A file with no row would be one
+  nothing finds.
+- **`moderate` returns a full presigned URL** (still 10 minutes) for
+  each reported file that still has a row. It used to return a Supabase
+  Storage path for the app to finish with its own Supabase address,
+  which an R2 URL can't be.
+- **The app's seam is the only app change.**
+  - `uploadBase64`, `uploadLocalFile`, `signBucketUrls`,
+    `cachedImageSource` and a new `deleteMedia` in `lib/mediaUtils.ts`.
+  - Screens and the other `lib/` files pass the same bucket names
+    (kinds) and paths as before.
+  - A presigned PUT gets the 5-minute upload timeout:
+    `fetchWithTimeout` is exported from `lib/supabase.ts`.
+  - **A failed `media` request is rethrown as it is,** so
+    `errorMessage()` still recognises a `FunctionsFetchError` by name and
+    says "No connection". Wrapping it in a new `Error`, as some older
+    `lib/` callers do, would lose that.
+  - The two best-effort deletes never throw, as Storage's `remove()`
+    didn't.
+
+**Checked:**
+- **`run.js --live`: 655 of 655**, with the data before and after the
+  same. The three older scripts that uploaded to Supabase Storage now
+  go through `media`, with the same checks. New ones:
+  - account deletion removes the person's file (`404`) and its row;
+  - the daily cleanup and the story cleanup remove files;
+  - an admin's evidence URL opens the photo.
+- **App checks:** typecheck and lint clean; the compiler check shows
+  123 components, 0 skipped.
+- **On the A14, against the laptop, as `mara`:**
+  - a post photo and clip (11.5 MB), Grit Club's picture and banner, a
+    story photo, a chat voice note (the stricter rule) and a profile
+    banner all went through the gate into `chasien-media`;
+  - none went into the old buckets;
+  - Thenuja: "everything works".
+  - A story video, a chat photo and a profile picture weren't tried.
+    Each uses the same code path as one that was.
+
+**From the same test, a request:** feed videos should autoplay, muted,
+with a mute button. It's planned with the clip cache in the APK Beta
+Phase (option A), because without a cache every scroll and every loop
+downloads the clip again (roadmap).
+
+---
+
 ## 2026-12-02 — Slice 6.2: the file gate, built beside Supabase Storage
 
 The server half of moving files to R2. It's additive: the app still
@@ -17,7 +152,7 @@ to production.
 - **`20261202120000_media_gate.sql`:**
   - **`media_files`:** kind, path, owner, size, type. Server-written:
     RLS on, no grant.
-  - **`media_access(user, kind, action, paths)`:** the 18
+  - **`media_access(user, kind, action, paths)`:** the 15
     `storage.objects` policies, rule for rule, using `room_rank()`
     (asked by the service role about the caller the Edge Function
     verified).
@@ -40,6 +175,7 @@ to production.
   (20260905). So a banned or pending sub-group participant could still
   read and upload its files, while `is_conversation_participant()`,
   which gates the messages, said no. The only rule that changed.
+  Confirmed by Thenuja, with the narrowed types below.
 - **Types narrowed to what the app sends:** `.jpg` `image/jpeg`, `.mp4`
   `video/mp4`, `.m4a` `audio/m4a`. The buckets also took PNG, WebP,
   QuickTime, AAC and MP3, which nothing uploads.
@@ -88,7 +224,7 @@ to production.
 ## 2026-12-02 — Slice 6.1: presigned R2 links lock an upload to its size and type
 
 Slice 6 moves files from Supabase Storage to Cloudflare R2 (decided
-2026-11-24). R2 knows nothing about Rooms, so the 18 RLS policies on
+2026-11-24). R2 knows nothing about Rooms, so the 15 RLS policies on
 `storage.objects` move into a `media` Edge Function that checks access
 and hands out short-lived presigned URLs. It's planned in four
 sub-slices (roadmap). 6.1 tested the pieces before any code.

@@ -94,34 +94,41 @@ const short = (r) => `${r.status} ${r.text.slice(0, 110)}`;
   const memberFeed = await call(`/rest/v1/posts?room_id=eq.${roomId}&select=id`, { token: eve.token });
   check('a member reads the post', memberFeed.json?.length === 1, short(memberFeed));
 
-  console.log('\n== storage: uploading and signing a Room file calls the helpers from storage policies');
-  // Its own file, not one already in the local data: the unused-media
-  // cleanup (slice 6) removes files nothing points at, so a path borrowed
-  // from the seed data isn't guaranteed to be there next week.
-  const file = `${roomId}/${me.id}/zzslice2.jpg`;
+  console.log('\n== files: uploading and reading a Room file through the media function');
+  // Since Phase 11 slice 6 every file goes through the `media` Edge Function
+  // (media_access() and authorize_media_upload(), 20261202120000); before,
+  // through Supabase Storage's own policies. Its own file, not one already in
+  // the local data: the unused-media cleanup removes files nothing points
+  // at, so a path borrowed from the seed data isn't guaranteed to be there.
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const file = `${roomId}/${me.id}/${'5a'.repeat(16)}.jpg`;
+  const media = (token, body) => call('/functions/v1/media', { token, method: 'POST', body });
   const upload = async (token, path) => {
-    const res = await fetch(`${API}/storage/v1/object/post-media/${path}`, {
-      method: 'POST',
-      headers: { apikey: ANON, Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' },
-      body: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
-    });
+    const signed = await media(token, { action: 'sign_upload', kind: 'post-media', path, content_type: 'image/jpeg', size: bytes.length });
+    if (!signed.json?.url) return signed;
+    const res = await fetch(signed.json.url, { method: 'PUT', body: bytes, headers: { 'content-type': 'image/jpeg' } });
     return { status: res.status, text: await res.text() };
   };
   const memberUpload = await upload(me.token, file);
   check('a member uploads into the Room\'s folder under their own id', memberUpload.status === 200, short(memberUpload));
-  const outsiderUpload = await upload(outsider.token, `${roomId}/${outsider.id}/zzslice2.jpg`);
+  const outsiderUpload = await upload(outsider.token, `${roomId}/${outsider.id}/${'5b'.repeat(16)}.jpg`);
   check('an outsider cannot upload there', outsiderUpload.status >= 400, short(outsiderUpload));
-  const memberSign = await call(`/storage/v1/object/sign/post-media/${file}`, { token: eve.token, method: 'POST', body: { expiresIn: 60 } });
-  check('another member of the Room can sign that file', memberSign.status === 200 && !!memberSign.json?.signedURL, short(memberSign));
-  const outsiderSign = await call(`/storage/v1/object/sign/post-media/${file}`, { token: outsider.token, method: 'POST', body: { expiresIn: 60 } });
-  check('an outsider cannot', outsiderSign.status >= 400, short(outsiderSign));
+  const memberSign = await media(eve.token, { action: 'sign_read', kind: 'post-media', paths: [file] });
+  const fileUrl = memberSign.json?.urls?.[file];
+  check('another member of the Room is given a URL for that file', memberSign.status === 200 && !!fileUrl, short(memberSign));
+  const outsiderSign = await media(outsider.token, { action: 'sign_read', kind: 'post-media', paths: [file] });
+  check('an outsider is not', outsiderSign.status === 200 && !outsiderSign.json?.urls?.[file], short(outsiderSign));
 
-  console.log('\n== delete-account Edge Function: the service-role RPCs still run');
+  console.log('\n== delete-account Edge Function: the service-role RPCs still run, and the files go');
   const fresh = await signIn(EMAIL, PASSWORD);
   const del = await call('/functions/v1/delete-account', { token: fresh.token, method: 'POST', body: {} });
   check('the throwaway account deleted itself', del.status === 200, short(del));
   const gone = await call(`/rest/v1/profiles?id=eq.${newId}&select=id`, { token: SERVICE, headers: { apikey: SERVICE } });
   check('its profile is gone', gone.json?.length === 0, short(gone));
+  check('it reports the file it uploaded as removed', del.json?.files?.removed === 1 && del.json?.files?.failed === 0, short(del));
+  check('the file is gone from storage: its read URL now gets 404', !!fileUrl && (await fetch(fileUrl)).status === 404);
+  const row = await call(`/rest/v1/media_files?path=eq.${encodeURIComponent(file)}&select=path`, { token: SERVICE, headers: { apikey: SERVICE } });
+  check('and so is its media_files row', Array.isArray(row.json) && row.json.length === 0, short(row));
 
   console.log(`\n${failures === 0 ? 'ALL PASSED' : `${failures} FAILED`}  (room ${roomId})`);
   process.exit(failures === 0 ? 0 : 1);

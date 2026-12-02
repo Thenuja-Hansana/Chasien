@@ -251,15 +251,24 @@ GitHub Actions → EAS builds.
   safely express: cross-table checks, role changes, join-approval flow,
   webhook-triggered push notification fan-out.
 
-**Media:** uploads go through a private, membership-gated bucket behind
-short-lived signed URLs, never a public bucket (a public bucket would
-undo the Room-isolation guarantee). Client-side compress/resize happens
+**Media:** every file goes through the `media` Edge Function
+(`supabase/functions/media/`), never straight to a bucket. It asks the
+database whether the caller may read, upload or delete
+(`media_access()`, `authorize_media_upload()` over the `media_files`
+table, `20261202120000`; the old `storage.objects` policies are gone,
+`20261202130000`), and only then hands out a short-lived presigned URL
+(`supabase/functions/_shared/storage.ts`). An upload URL is locked to
+the file's exact size and type. The storage itself checks nothing but
+the signature, so this function is what keeps each Room's files to that
+Room: a change to who may see a file is a change to `media_access()`.
+Production's files are in one Cloudflare R2 bucket (`chasien-media`,
+free egress) since 2026-12-02 (Phase 11 slice 6.4; the function's
+`STORAGE_S3_*` secrets, `docs/hosting.md` step 10). Locally, Supabase
+Storage's own S3 endpoint stands in for it with the same code
+(running-locally.md gotcha 17). Client-side compress/resize happens
 before upload (`src/lib/mediaUtils.ts`, shared by `media.ts` for posts/
 stories and `messageMedia.ts` for chat attachments) to protect the
-free-tier storage/egress cap. Currently backed by Supabase Storage behind
-a one-file seam, planned to move to Cloudflare R2 (free egress) once R2
-can be provisioned/verified — don't assume the storage backend is final
-when reading this code.
+free-tier storage and mobile data.
 
 **Notifications:** DB triggers (`security definer` functions) on the
 relevant tables write to `notifications`; an AFTER INSERT trigger

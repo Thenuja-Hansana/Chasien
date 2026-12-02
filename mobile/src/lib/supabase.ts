@@ -127,12 +127,21 @@ if (!supabaseUrl || !supabaseAnonKey) {
 const REQUEST_TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
-function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+/**
+ * Exported for the one request that doesn't go through this client: a
+ * file's upload straight to storage, at a presigned URL the `media` Edge
+ * Function signs (lib/mediaUtils.ts, Phase 11 slice 6). It gets the same
+ * timeouts and the same "timed out" error as everything else.
+ */
+export function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const method = (init?.method ?? 'GET').toUpperCase();
-  // An upload is a POST or PUT of an object; signing URLs (also POST, under
-  // /object/sign/) is an ordinary request.
-  const isUpload = (method === 'POST' || method === 'PUT') && /\/storage\/v1\/object\/(?!sign\/)/.test(url);
+  // An upload is a PUT to a presigned storage URL (since Phase 11 slice 6),
+  // or a POST or PUT of a Supabase Storage object (before it); signing URLs
+  // (also POST, under /object/sign/) is an ordinary request.
+  const isUpload =
+    (method === 'PUT' && /[?&]X-Amz-Signature=/.test(url)) ||
+    ((method === 'POST' || method === 'PUT') && /\/storage\/v1\/object\/(?!sign\/)/.test(url));
 
   const controller = new AbortController();
   const caller = init?.signal;

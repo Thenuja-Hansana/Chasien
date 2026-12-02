@@ -115,21 +115,9 @@ check(
    and (select count(*) from posts where room_id = ${ROOM} and author_id = '${U.tobi}') = 10`,
 );
 
-section('uploads: 50 files in any 24 hours, counted from what is stored');
-// Rows as the Storage service records them: owner_id is the uploader.
-asOwner();
-sql(`insert into storage.objects (bucket_id, name, owner_id, created_at)
-  select 'post-media', ${ROOM}::text || '/${U.kwame}/quota-' || i || '.jpg', '${U.kwame}', now() - interval '1 hour' from generate_series(1, 49) i;`);
-sql(`insert into storage.objects (bucket_id, name, owner_id, created_at)
-  select 'post-media', ${ROOM}::text || '/${U.kwame}/yesterday-' || i || '.jpg', '${U.kwame}', now() - interval '25 hours' from generate_series(1, 30) i;`);
-as('kwame');
-check('with 49 files in the last day (and 30 older ones), one more is allowed', `within_upload_quota()`);
-asOwner();
-sql(`insert into storage.objects (bucket_id, name, owner_id, created_at) values ('post-media', ${ROOM}::text || '/${U.kwame}/quota-50.jpg', '${U.kwame}', now());`);
-as('kwame');
-check('with 50, the next is not', `not within_upload_quota()`);
-as('tobi');
-check('someone else still is', `within_upload_quota()`);
+// The 50-uploads-a-day limit was here, as within_upload_quota() over
+// storage.objects. Since Phase 11 slice 6 it's in authorize_media_upload(),
+// counted from media_files, and checked in phase11_slice6_suite.js.
 
 section('the counters are nobody\'s to read or reset');
 as('tobi');
@@ -146,15 +134,15 @@ sql(`insert into notifications (user_id, type, actor_id, room_id, created_at) va
   ('${U.tobi}', 'like', '${U.eve}', ${ROOM}, now() - interval '89 days');`);
 sql(`select purge_old_notifications() \\gset zz_`);
 check('a 91-day-old notification is deleted, an 89-day-old one kept', `(select count(*) from notifications where user_id = '${U.tobi}' and room_id = ${ROOM} and created_at < now() - interval '80 days') = 1`);
-// Five files in eve's folder in post-media, as the Storage API would have
-// recorded them. (kwame's old unattached files from the upload check above
-// are unused too, and rightly listed; these two checks look at eve's only.)
-sql(`insert into storage.objects (bucket_id, name, created_at) values
-  ('post-media', ${ROOM}::text || '/${U.eve}/live.jpg', now() - interval '3 days'),
-  ('post-media', ${ROOM}::text || '/${U.eve}/never-attached-old.jpg', now() - interval '25 hours'),
-  ('post-media', ${ROOM}::text || '/${U.eve}/never-attached-new.jpg', now() - interval '1 hour'),
-  ('post-media', ${ROOM}::text || '/${U.eve}/removed-8-days.jpg', now() - interval '30 days'),
-  ('post-media', ${ROOM}::text || '/${U.eve}/removed-2-days.jpg', now() - interval '30 days');`);
+// Five files in eve's folder in post-media, as the media function records
+// them in media_files (since Phase 11 slice 6; before, Supabase Storage's
+// own storage.objects).
+sql(`insert into media_files (kind, path, owner_id, size_bytes, content_type, created_at) values
+  ('post-media', ${ROOM}::text || '/${U.eve}/live.jpg', '${U.eve}', 1, 'image/jpeg', now() - interval '3 days'),
+  ('post-media', ${ROOM}::text || '/${U.eve}/never-attached-old.jpg', '${U.eve}', 1, 'image/jpeg', now() - interval '25 hours'),
+  ('post-media', ${ROOM}::text || '/${U.eve}/never-attached-new.jpg', '${U.eve}', 1, 'image/jpeg', now() - interval '1 hour'),
+  ('post-media', ${ROOM}::text || '/${U.eve}/removed-8-days.jpg', '${U.eve}', 1, 'image/jpeg', now() - interval '30 days'),
+  ('post-media', ${ROOM}::text || '/${U.eve}/removed-2-days.jpg', '${U.eve}', 1, 'image/jpeg', now() - interval '30 days');`);
 as('eve');
 remember('live', `select create_post(p_room_id => ${ROOM}, p_media_paths => array[${ROOM}::text || '/${U.eve}/live.jpg'])`);
 remember('gone8', `select create_post(p_room_id => ${ROOM}, p_media_paths => array[${ROOM}::text || '/${U.eve}/removed-8-days.jpg'])`);

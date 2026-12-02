@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { CLIP_TOO_LONG_MESSAGE, MAX_CLIP_SECONDS } from '@/constants/limits';
 import {
   compressImageForUpload,
+  deleteMedia,
   randomId,
   signBucketUrls,
   uploadBase64,
@@ -12,7 +13,6 @@ import {
   type PhotoEdit,
   type PickedImage,
 } from '@/lib/mediaUtils';
-import { supabase } from '@/lib/supabase';
 
 /**
  * The one place that knows *where post media* physically lives (chat
@@ -180,9 +180,9 @@ export async function uploadPostMedia(media: PickedMedia, roomId: string, userId
   return path;
 }
 
-/** Best-effort — used to clean up media whose post row failed to insert. */
+/** Best-effort — used to clean up media whose post row failed to insert. Never throws. */
 export async function deletePostMedia(path: string): Promise<void> {
-  await supabase.storage.from(BUCKET).remove([path]);
+  await deleteMedia(BUCKET, path);
 }
 
 export function signMediaUrls(paths: string[]) {
