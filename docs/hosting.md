@@ -30,9 +30,11 @@ it runs none unless told to (`--include-seed`).
 4. Anything in the dashboard the CLI can't do (step 2's Database
    Webhooks).
 5. The Resend account, and the DNS records at Namecheap (step 7).
+6. The Cloudflare account, the R2 bucket and its access key (step 10).
 
 Secrets never go in the chat or in git. They go in `supabase/.env.hosted`
-and are read from there into the CLI's environment without being printed.
+(or `supabase/.env.r2.local` for R2) and are read from there into the
+CLI's environment without being printed.
 
 ## The CLI (3.1.0), and what's different about it
 
@@ -300,6 +302,40 @@ internet, so it needs Wi-Fi or data; `adb reverse` is only for Metro's
     README written into the backup folder has the full `psql` command.
   - **Not in a dump:** Storage files, Vault values, function secrets.
     The functions and the cron jobs come from the repo.
+
+## 10. Files on Cloudflare R2 *(account, bucket and key done 2026-12-02; the switch: slice 6.3–6.4)*
+
+Phase 11 slice 6 moves files from Supabase Storage to R2, which charges
+nothing for downloads (decision-log, 2026-11-24 and 2026-12-02).
+
+1. **A Cloudflare account** (dash.cloudflare.com), then **R2 Object
+   Storage** → set up R2. The free plan covers 10 GB stored, 1M uploads
+   and 10M reads a month, and downloads are free.
+   **It asks for a payment card** even for the free plan (2026-12-02).
+   Nothing is charged within the free allowance.
+2. **A bucket, `chasien-media`.** Storage class Standard; the free
+   plan only covers Standard. Location hint Asia-Pacific if offered.
+3. **An access key:** R2 → Manage API tokens → **Create Account API
+   token**.
+   - Use an account token, not a user token, which stops working if
+     that user leaves.
+   - Permission **Object Read & Write**, **this bucket only**, TTL
+     Forever, no IP filter (Supabase's servers have no fixed address).
+   - The result page shows the **Access Key ID** and the **Secret
+     Access Key**. The secret appears once; it's 64 hex characters,
+     the ID 32. The "Token value" on that page is for Cloudflare's own
+     API and isn't needed.
+4. **Into `supabase/.env.r2.local`** (gitignored), never the chat:
+   `R2_ACCOUNT_ID` (R2's overview page), `R2_ACCESS_KEY_ID`,
+   `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=chasien-media`.
+5. *(Slice 6.4)* The same four go to the hosted project as Edge
+   Function secrets, through a temporary file outside the repo holding
+   only them, as the mail secrets did (step 4). Then the bucket's CORS
+   policy, for the web app.
+
+Presigned links work only on `<account id>.r2.cloudflarestorage.com`,
+not on a custom domain. Locally, Supabase Storage's own S3 endpoint
+stands in for R2 (`supabase status`: `STORAGE_S3_URL`, `S3_PROTOCOL_*`).
 
 ---
 

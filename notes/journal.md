@@ -17,6 +17,198 @@ table is in that day's item 5.
 
 ---
 
+## 2026-12-02 — Slice 6 begins: R2, step 6.1
+
+### 1. The plan's shape is agreed
+**You said:** "this shape is ok" (the four sub-slices, 2026-12-01 item
+33).
+- **`docs/roadmap.md`:** slice 6 now lists 6.1–6.4 as sub-items, each
+  with what it touches.
+
+### 2. Starting 6.1
+**Overnight:**
+- Metro stopped with the previous session.
+- `mobile/.env.development.local` still points at production; you
+  chose that.
+- **Docker wasn't running** (the laptop restarted).
+  - Docker Desktop isn't in Program Files on this laptop. It's under
+    the user's local programs folder.
+  - Started it, then `supabase start -x vector`, for the local half of
+    the test run.
+
+**`supabase/.env.r2.local` created**, with placeholders for the
+Cloudflare values:
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and
+  `R2_BUCKET=chasien-media`;
+- gitignored (`supabase/.gitignore`: `.env.*.local`). Checked with
+  `git check-ignore`;
+- you paste the real values. They never go in the chat or the journal.
+
+### 3. The test run on the local stand-in: 12 of 12
+**Local stack:**
+- `supabase start -x vector` returned "db not ready" too early, but
+  every container came up healthy shortly after;
+- the Edge Function runtime had stopped again (`Exited (255)`).
+  `docker start supabase_edge_runtime_chasien`, the runbook's fix.
+
+**The script** (`spike.mjs`, in Claude's temporary folder, not the
+repo):
+- it uses `aws4fetch` 1.0.20 (MIT, no dependencies), the library
+  Cloudflare's docs show and the one the Edge Function will use;
+- the local keys come from `supabase status -o env`, and nothing secret
+  is printed;
+- it writes under `zz-spike/` in the local `post-media` bucket and
+  deletes everything it made.
+
+**Results:**
+- **The upload link signs `content-length;content-type;host`.**
+  - The exact file: `200`.
+  - **A bigger file: `403`.** So the size can be locked into the link,
+    and no "confirm upload" step is needed, at least here.
+  - The wrong type: `403`.
+- **The view link:**
+  - same bytes, `200`;
+  - a range request, `206` (video seeking works);
+  - the link edited to point at another file, `403`;
+  - an expired link, `400 ExpiredToken`. My first check expected `403`;
+    the error code shows it's the expiry refusal, so the check now
+    accepts any refusal whose code says "expired".
+- **The server can read a stored file's size** (`HEAD`, `200`).
+- **The delete link:** `204`, then `404`. Nothing left behind.
+
+**Still to prove on R2 itself:** the same 12, above all the size lock.
+The docs don't promise it.
+
+### 4. Cloudflare set up, and 6.1 done: R2 passes the same 12
+**Your part:**
+- a Cloudflare account, R2, and the bucket `chasien-media`;
+- an **account** API token (your screenshot showed Account vs User
+  tokens; Account, because a user token stops working if that user
+  leaves), Object Read & Write on that bucket only.
+
+**One slip, caught before use.** The first check of `.env.r2.local`
+(shapes and lengths only, no values shown) found a 32-character
+secret. R2's is 64. A second check showed it was identical to the
+Access Key ID, pasted twice. You fixed it: account ID 32, key ID 32,
+secret 64, all hex, the secret distinct.
+
+**`node spike.mjs r2`: 12 of 12**, the same as the local run:
+- **a bigger file than the link allows: `403`.** The size lock holds
+  on R2 too, though Cloudflare's docs don't promise it;
+- an expired link: `403 ExpiredRequest` (locally it was
+  `400 ExpiredToken`);
+- nothing left in the bucket.
+
+**Docs:**
+- **`docs/decision-log.md`:** "2026-12-02 — Slice 6.1". No confirm
+  step needed; Supabase's S3 endpoint is the local stand-in; one bucket
+  with prefixes is *proposed*, not yet agreed.
+- **`docs/roadmap.md`:** 6.1 ticked.
+- **`docs/hosting.md`:** a new step 10 (R2: account, bucket, account
+  token, `.env.r2.local`), and a line under "What only Thenuja can do".
+- **`SETUP.md`:** `supabase/.env.r2.local` added to the gitignored
+  files table.
+
+### 5. A card, and one bucket
+- **Cloudflare asked for a payment card** to switch R2 on, even on the
+  free plan. Now in `docs/hosting.md` step 10 and the decision-log.
+- **One bucket, `chasien-media`:** "lets go with the best option". The
+  five old bucket names become key prefixes inside it. The decision-log
+  says "agreed" now.
+
+### 6. 6.2 planned
+**Read for it:**
+- **Path formats:**
+  - `<room>/<user>/<32 hex>.jpg|.mp4` (posts, stories, Room pictures);
+  - `<conversation>/<user>/<32 hex>.jpg|.m4a` (chat);
+  - `<user>/<32 hex>.jpg` (profile pictures).
+
+  `randomId()` is 16 random bytes in hex. So the server can check the
+  shape strictly.
+- **`room_rank(room, user)`:** 3 owner, 2 admin, 1 mod, 0 member,
+  -1 not a member; approved memberships only. Service role only, for
+  asking about someone other than `auth.uid()`.
+- **Local Edge Functions fall back to code defaults** when a setting
+  isn't set (`SMTP_HOST` → `inbucket`, `PUBLIC_FUNCTIONS_URL` →
+  `127.0.0.1:54321`).
+
+**Plan given in the chat.** 6.2 is additive only: nothing the app uses
+changes yet. The quota, cleanup and account-deletion rewrites move to
+6.3, which is the switch.
+
+### 7. 6.2 built: the gate, local only
+**You said:** "build 6.2".
+
+**Built:**
+- **Migration `20261202120000_media_gate.sql`:**
+  - the `media_files` table;
+  - `media_access()`: the 18 rules, using `room_rank()`;
+  - `authorize_media_upload()`: shape, type, size, rule, 50 a day,
+    then the row.
+- **`supabase/functions/_shared/storage.ts`:** the S3 signing.
+- **`supabase/functions/media/index.ts`:** sign upload, sign read,
+  delete.
+- **`seed.sql`:** the local `chasien-media` bucket.
+
+**Problems hit, and how they were fixed:**
+1. **The first local apply failed:** "syntax error at end of input" at
+   statement 6.
+   - Applying the file through `psql` in a rolled-back transaction
+     showed the real place.
+   - A `CASE … WHEN … THEN` inside an `IF` condition: PL/pgSQL ends the
+     condition at the first `THEN`.
+   - Fixed by working the type out first. The failed apply had rolled
+     back.
+2. **`media` answered `404`.** The local runtime's list of functions
+   is fixed when its container is created
+   (`SUPABASE_INTERNAL_FUNCTIONS_CONFIG` listed the old nine).
+   - A local `pg_dump` first, as insurance.
+   - Then `supabase stop`, then `supabase start -x vector`.
+     - It pulled one image, `logflare`, which has no pin;
+     - Studio came up too this time;
+     - the data came back (3 Rooms, 7 accounts).
+3. **Delete failed with `500`, and no log line appeared.**
+   - The REST call to `media_access` worked for all three actions, so
+     it wasn't the database.
+   - **Edits never reach the runtime on this laptop** (no file events
+     through Docker Desktop). `docker restart
+     supabase_edge_runtime_chasien` after every edit.
+   - Then the log said `403 SignatureDoesNotMatch`. A probe signed the
+     same delete for four hosts: `kong:8000` refused,
+     `host.docker.internal:54321` accepted.
+   - The local default changed to that.
+4. **An empty file said "too big".** It got its own message. The
+   migration was undone locally and applied again from the file.
+5. **The live script's invite-only Room** failed RLS on
+   `return=representation` (its creator can't see it yet). It uses a
+   request Room.
+
+**Checked:**
+- `phase11_slice6_suite.js`: 65 of 65.
+- `phase11_slice6_live.js`: 23 of 23.
+- **`run.js --live`: 645 of 645.**
+  - The first full run showed 4 Rooms before and 3 after. The
+    difference was my own earlier manual run's `zz-live11-6`, which
+    `run.js` then removed.
+  - Run again: 3 and 3; no `zz` Room, `media_files` row or file left.
+
+**One rule changed on purpose:** a chat file needs an approved,
+unbanned participant. The old policy took any participant row, so a
+banned or pending sub-group member still got its files.
+
+**Docs:**
+- decision-log, "Slice 6.2";
+- roadmap: 6.2 ticked, and 6.3 gains the moved items;
+- architecture: the media row;
+- running-locally: gotcha 13 sharpened, 17 new;
+- the tests README: 645 checks.
+
+### What's next
+- Report to you. Commit when you say.
+- Then the plan for 6.3, the switch.
+
+---
+
 ## 2026-12-01 — Back to building: where things stand
 
 ### 1. The question
@@ -746,15 +938,138 @@ one, "Slice 5 test", went with the test account in item 24.
   details.
 - **Pushed with `50c8550`,** so `main` = `origin/main`.
 - **No co-author line** on either commit.
+- **CI (`mobile-ci`) on `e4ab032` passed:** `npm ci`, lint, typecheck
+  and the compiler check. Checked through GitHub's public API, since
+  `gh` isn't installed on this laptop.
 
 **For the other laptop:**
 - its `main` is still on the history from before today's id rewrite;
 - so run `git fetch`, then `git reset --hard origin/main`, not
   `git pull`, with nothing uncommitted there first (item 5).
 
+### 32. Question: is slice 6 (R2) a big part?
+**Yes, the biggest in Phase 11.** Measured in the code:
+- **The app:** only `lib/media.ts`, `lib/mediaUtils.ts` and
+  `lib/roomMedia.ts` call Storage.
+  - 2 `upload`, 1 `createSignedUrls`, 11 `remove`;
+  - the seam is `uploadBase64` / `uploadLocalFile` / `signBucketUrls`.
+
+  Small.
+- **The protection is the big part.** 18 RLS policies on
+  `storage.objects` across 5 buckets (`post-media`, `story-media`,
+  `message-media`, `room-media`, `profile-media`) gate files by
+  membership. R2 knows nothing about members. So a new Edge Function
+  checks membership, then hands out presigned R2 URLs. It's the core of
+  Room isolation for files.
+- **Three migrations read `storage.objects`:**
+  - account deletion (`20260922120000`);
+  - the upload limits (`20261002140200`);
+  - the unused-media cleanup (`20261002140300`).
+
+  With R2 they need our own table of files.
+- **4 Edge Functions delete files:** `cleanup-expired-stories`,
+  `cleanup-unused-media`, `delete-account`, `moderate`.
+- **Local development:** R2 can't run locally, so it needs an
+  S3-compatible stand-in in Docker.
+- **Tests:** the file security tests are rewritten.
+- **The Cloudflare account** probably needs a payment card even on the
+  free plan. To be checked.
+- **Production has 0 files,** so there's nothing to move.
+- **Estimate:** several sessions, in 3–4 sub-slices.
+
+**Raised, not decided:**
+- **The reason for the order may not hold.** The 2026-11-24 order (R2,
+  then clip compression and caching) rests on "R2 changes the URLs a
+  cache has to recognise". But photos are cached by file path
+  (`cachedImageSource()`), and clips could be too.
+- **So another order is possible:** compress and cache clips first,
+  give the APK out on Supabase Storage and measure real use, then R2
+  before the public Play release.
+- **The risk:** heavy clip sharing reaches the free limits during
+  testing.
+- **Your decision;** the 2026-11-24 plan stands unless you change it.
+
+### 33. Slice 6 (R2), planned
+**You chose:** plan slice 6 now, keeping the 2026-11-24 order (R2
+before the APK).
+
+**What protects files today** (read from the migrations):
+- **5 private buckets:** `post-media` and `story-media` (25 MB),
+  `message-media` (10 MB), `room-media` and `profile-media` (5 MB), each
+  with a list of allowed types.
+- **Paths are `<room or conversation>/<uploader>/<random>.<ext>`.**
+  `profile-media` is `<user>/…`.
+- **Each bucket has rules for read, upload and delete:**
+  - read: members only. `room-media` is also readable when the Room is
+    public, request or domain-verified; `profile-media` by anyone signed
+    in;
+  - upload: your own folder, where you're allowed (posting rights,
+    room admin, a conversation participant);
+  - delete: your own files.
+- **One more rule caps everyone at 50 uploads a day**
+  (`within_upload_quota()`).
+- **Three database functions read `storage.objects`:** the quota,
+  `unused_media()` and the account-deletion file list.
+- **4 Edge Functions use Storage:** cleanup of stories, cleanup of
+  unused media, account deletion, and `moderate` (signing evidence for
+  an admin).
+- **The app's seam:**
+  - `uploadBase64`, `uploadLocalFile` and `signBucketUrls` in
+    `lib/mediaUtils.ts`;
+  - `cachedImageSource()`, which reads the cache key out of the signed
+    URL's shape;
+  - two deletes (`deletePostMedia`, `deleteRoomMedia`).
+
+**R2 facts, from Cloudflare's docs:**
+- **Free each month:** 10 GB stored, 1M Class A (PUT, List), 10M
+  Class B (GET, HEAD). Downloads are free, and deletes cost nothing.
+- **Presigned URLs:** GET, HEAD, PUT and DELETE, lasting 1 s to 7 days,
+  only on `<account>.r2.cloudflarestorage.com` (not a custom domain).
+  No POST uploads.
+- **The type can be locked into an upload link** (signed
+  `Content-Type`). Locking the size isn't documented. To be tested.
+- **The web app needs a CORS policy** on the bucket.
+- **A payment card: not stated.** Activating R2 is a "checkout flow".
+  You check at sign-up.
+
+**Supabase Storage speaks S3 too, presigned links included.** The local
+stack reports S3 keys (`S3_PROTOCOL_ACCESS_KEY_ID`, …). So locally it
+could stand in for R2, with the same code and only a different address.
+To be proven in 6.1.
+
+**The plan: four sub-slices.**
+1. **6.1, accounts and a test run:**
+   - your part: Cloudflare, R2, a bucket, a key;
+   - a throwaway script proves upload and view links on R2 and on the
+     local stand-in, and whether a signed size is enforced;
+   - no app change.
+2. **6.2, the gate, server only:**
+   - a `media_files` table;
+   - one access-check function standing in for the 18 rules;
+   - the quota, the cleanup and account deletion read the new table;
+   - a `media` Edge Function (sign upload, sign read, delete);
+   - `_shared/storage.ts` (S3 signing);
+   - tests.
+3. **6.3, the app switch:**
+   - the `mediaUtils.ts` seam, the cache key and the two deletes;
+   - the 4 functions use the shared module;
+   - client uploads into Supabase Storage are closed;
+   - the full re-check, and the A14 on the local stack.
+4. **6.4, production:** secrets, CORS, `db push`, the deploys (each
+   with your OK). Then every kind of media on the A14, a non-member
+   refused, and the docs.
+
+**Flagged:**
+- **Every file view now costs an Edge Function call.** The free plan
+  allows a monthly number of them. Batched per screen, so fine for
+  testers; watch it later.
+- **The new function is the single gate for every file.** It's the
+  most security-critical code in the slice, so it gets its own test
+  matrix, rule by rule.
+
 ### What's next
-- **Slice 6: Cloudflare R2.** Plan it first. It needs your Cloudflare
-  account.
+- Your OK on the four sub-slices.
+- Then 6.1, starting with your Cloudflare account.
 - **Later:** a sign-up with someone else's email (the roadmap's open
   item).
 - Then slice 6: Cloudflare R2. It needs your Cloudflare account, so

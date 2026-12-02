@@ -293,6 +293,12 @@ link).
     a new function or a `config.toml` change (gotchas #9 and #11), which
     need the stack stopped and started. After editing a function, check
     the change actually took effect before believing a test result.
+    *(2026-12-02, Phase 11 slice 6.2: on the Windows laptop it happened
+    after **every** edit, to `media/index.ts` and to
+    `_shared/storage.ts` alike. Docker Desktop doesn't pass file-change
+    events into the container, so the runtime never reloads by itself.
+    Restart it after each edit, then check: a log line or a changed
+    status code is the quickest proof.)*
 
 14. **Changing `adb reverse` doesn't touch connections already open**
     (hit 2026-11-09, testing slice 9). The app keeps connections to
@@ -323,3 +329,27 @@ link).
     Without them every push and cleanup is skipped with a warning in the
     Postgres log (`call_edge_function(...): set the vault secrets ...`),
     and nothing on screen says so.
+
+17. **Files through the `media` Edge Function need a local bucket, and
+    the function calls storage at `host.docker.internal`** (since
+    2026-12-02, Phase 11 slice 6). Production keeps files in one R2
+    bucket. Locally, Supabase Storage's own S3 endpoint stands in for it,
+    in a bucket of the same name, `chasien-media`.
+    - `supabase db reset` creates the bucket from `seed.sql`. A database
+      from before that needs it once:
+      ```sql
+      insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+      values ('chasien-media', 'chasien-media', false, 25 * 1024 * 1024, array['image/jpeg', 'video/mp4', 'audio/m4a'])
+      on conflict (id) do nothing;
+      ```
+    - **Two addresses.** The app is handed URLs on
+      `127.0.0.1:54321`. The function itself, inside Docker, calls
+      `host.docker.internal:54321`, the same port on this machine.
+    - **Not `kong:8000`.** Requests signed for that host are refused with
+      `SignatureDoesNotMatch`, because storage checks the signature
+      against the host as seen from outside.
+    - A failed delete is logged by `_shared/storage.ts` with the status
+      and storage's error code: `docker logs supabase_edge_runtime_chasien`.
+    - **A new Edge Function needs the stack stopped and started**
+      (gotcha #9): the runtime's list of functions is fixed when its
+      container is created. `media` returned `404` until then.

@@ -22,6 +22,18 @@ select vault.create_secret(
   'Bearer token pg_net sends to the Edge Functions (the anon key)'
 );
 
+-- ── where files go once they go through the `media` Edge Function ─────
+-- Phase 11 slice 6: production keeps files in one Cloudflare R2 bucket,
+-- chasien-media. Locally the local stack's own Supabase Storage stands in
+-- for it through its S3 endpoint (supabase/functions/_shared/storage.ts),
+-- so it needs a bucket of the same name. Private; the limits are the
+-- largest of the five kinds, since media_files and authorize_media_upload()
+-- (20261202120000) enforce each kind's own. Not a migration: a hosted
+-- project has no use for it.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('chasien-media', 'chasien-media', false, 25 * 1024 * 1024, array['image/jpeg', 'video/mp4', 'audio/m4a'])
+on conflict (id) do nothing;
+
 
 -- ── users ───────────────────────────────────────────────────────────────
 -- Inserting into auth.users fires handle_new_user() (identity_and_rooms

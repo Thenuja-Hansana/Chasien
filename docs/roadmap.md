@@ -1320,6 +1320,63 @@ down in `docs/hosting.md` as it's done.
       testing, because clips are uploaded uncompressed and downloaded
       again on every view. See decision-log, 2026-11-24, and the clip
       item at the top of the APK Beta Phase.)*
+      *(2026-12-02: planned and agreed in four sub-slices. R2 has no
+      idea who is in which Room. The 18 RLS policies on
+      `storage.objects` that gate files today move into a `media` Edge
+      Function, which checks access and hands out short-lived presigned
+      R2 URLs. Journal, 2026-12-01 item 33.)*
+  - [x] 6.1 — accounts and a test run:
+        - Thenuja: a Cloudflare account, R2 switched on (check whether
+          it asks for a card), a bucket, an access key;
+        - a throwaway script proves presigned upload and view links on
+          R2, and on Supabase Storage's S3 endpoint as the local
+          stand-in, and whether a signed file size is enforced;
+        - no app change.
+        *(Done 2026-12-02.*
+        - *Bucket `chasien-media`, with an account API token for
+          Object Read & Write on that bucket only, kept in
+          `supabase/.env.r2.local`.*
+        - *The same 12 checks pass on both: presigned PUT, GET, range,
+          HEAD and DELETE, an edited link refused, an expired link
+          refused.*
+        - ***A signed `content-length` is enforced on both** (a bigger
+          file gets `403`), so uploads are locked to an exact size and
+          type with no confirm step. See decision-log, 2026-12-02.)*
+  - [x] 6.2 — the gate, server only:
+        - a `media_files` table;
+        - one access-check function standing in for the 18 policies;
+        - the upload quota, `unused_media()` and account deletion read
+          `media_files`;
+        - the `media` Edge Function (sign upload, sign read, delete);
+        - `supabase/functions/_shared/storage.ts`;
+        - tests, rule by rule.
+        *(Done 2026-12-02, additive and local only. The app is
+        untouched, and production too.*
+        - *`20261202120000`: `media_files`, `media_access()`,
+          `authorize_media_upload()`.*
+        - *The `media` Edge Function, and `_shared/storage.ts`.*
+        - *The quota, `unused_media()` and account-deletion rewrites
+          moved to 6.3: while the app still uploads to Supabase Storage,
+          they must keep reading `storage.objects`.*
+        - *`phase11_slice6_suite.js` (65) and
+          `phase11_slice6_live.js` (23); `run.js --live` 645 of 645.*
+        - *See decision-log, 2026-12-02.)*
+  - [ ] 6.3 — the app switch:
+        - **also (moved from 6.2):** the upload quota, `unused_media()`
+          and the account-deletion file list read `media_files`, and the
+          old storage.objects quota policy goes;
+        - `uploadBase64` / `uploadLocalFile` / `signBucketUrls` and
+          `cachedImageSource()` in `lib/mediaUtils.ts`, and the two
+          deletes;
+        - the four Edge Functions that touch files use the shared
+          module;
+        - client uploads into Supabase Storage are closed;
+        - the full re-check, and the A14 on the local stack.
+  - [ ] 6.4 — production:
+        - R2 secrets, the bucket's CORS (for the web app), `db push`,
+          the function deploys, each with Thenuja's OK;
+        - every kind of media on the A14, and a non-member refused;
+        - the docs.
 - [ ] The exit condition's last check, put off by Thenuja on 2026-12-01:
       sign up with the email address of someone else, ideally a
       university address. Then confirm the code arrived (inbox or spam?),

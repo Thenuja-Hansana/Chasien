@@ -76,9 +76,10 @@ const refusedBy = (r) => r.status >= 400 && r.status < 500 && typeof (r.json?.er
   console.log('\n== no key at all: the gateway refuses before any function runs');
   // Truly nothing: no Authorization and no apikey header. (The anon key is
   // a key. The three functions the database calls are built to be safe with
-  // it, since they act only on rows they read themselves; the four the app
-  // calls go on to demand a real session, which is the next block.)
-  const GATED = ['room-membership', 'moderate', 'delete-account', 'request-room-verification', 'notify-activity', 'notify-new-message', 'cleanup-expired-stories', 'cleanup-unused-media'];
+  // it, since they act only on rows they read themselves; the five the app
+  // calls go on to demand a real session, which is the next block. `media`,
+  // the fifth, since Phase 11 slice 6.)
+  const GATED = ['room-membership', 'moderate', 'delete-account', 'request-room-verification', 'notify-activity', 'notify-new-message', 'cleanup-expired-stories', 'cleanup-unused-media', 'media'];
   for (const name of GATED) {
     const res = await fetch(`${API}/functions/v1/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     check(`${name}, no key`, res.status === 401, `${res.status} ${(await res.text()).slice(0, 70)}`);
@@ -86,8 +87,8 @@ const refusedBy = (r) => r.status >= 400 && r.status < 500 && typeof (r.json?.er
   const open = await fetch(`${API}/functions/v1/verify-room-email`);
   check('verify-room-email is the one public function, and without a token does nothing', open.status === 400, `${open.status}`);
 
-  console.log('\n== the anon key but no session: the four functions the app calls refuse');
-  for (const name of ['room-membership', 'moderate', 'delete-account', 'request-room-verification']) {
+  console.log('\n== the anon key but no session: the five functions the app calls refuse');
+  for (const name of ['room-membership', 'moderate', 'delete-account', 'request-room-verification', 'media']) {
     const r = await fn(name, ANON, {});
     check(`${name}, anon key`, r.status === 401, short(r));
   }

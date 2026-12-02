@@ -49,6 +49,7 @@ const UNLIMITED_INSERTS = [];
 const SERVER_WRITTEN = [
   'rate_limit_counters', 'app_admins', 'account_suspensions', 'blocked_terms', 'moderation_actions', 'room_email_verifications',
   'room_memberships', 'conversations', 'posts', 'post_media', 'polls', 'poll_options', 'events',
+  'media_files', // which files exist and whose: authorize_media_upload() and the media Edge Function (20261202120000)
 ];
 
 /**

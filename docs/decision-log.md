@@ -7,6 +7,144 @@ we're doing now, this file says how we got there.
 
 ---
 
+## 2026-12-02 — Slice 6.2: the file gate, built beside Supabase Storage
+
+The server half of moving files to R2. It's additive: the app still
+uploads to and reads from Supabase Storage until 6.3, and nothing went
+to production.
+
+**What was built:**
+- **`20261202120000_media_gate.sql`:**
+  - **`media_files`:** kind, path, owner, size, type. Server-written:
+    RLS on, no grant.
+  - **`media_access(user, kind, action, paths)`:** the 18
+    `storage.objects` policies, rule for rule, using `room_rank()`
+    (asked by the service role about the caller the Edge Function
+    verified).
+  - **`authorize_media_upload(...)`:** path shape, type against the file
+    name, the size limit per kind, the rule, and 50 uploads in 24 hours
+    (under a per-person advisory lock), then the row. All in one
+    transaction.
+  - Neither function is granted to the app.
+- **`supabase/functions/_shared/storage.ts`:** `aws4fetch` presigning,
+  with a 10-minute upload URL signing `content-type` and
+  `content-length`, and a 1-hour read URL; and a delete.
+- **The `media` Edge Function:** `sign_upload`, `sign_read` (up to 100
+  paths; unreadable ones are left out) and `delete` (own files). Gated
+  like the others.
+
+**Decided while building:**
+- **A chat file needs an approved, unbanned participant.** That's
+  stricter than the old `message-media` policies, which (from 20260815)
+  took any participant row. They predate sub-group bans and requests
+  (20260905). So a banned or pending sub-group participant could still
+  read and upload its files, while `is_conversation_participant()`,
+  which gates the messages, said no. The only rule that changed.
+- **Types narrowed to what the app sends:** `.jpg` `image/jpeg`, `.mp4`
+  `video/mp4`, `.m4a` `audio/m4a`. The buckets also took PNG, WebP,
+  QuickTime, AAC and MP3, which nothing uploads.
+- **Paths checked strictly:** ids where the app puts them, and a
+  `randomId()` file name.
+- **The quota, `unused_media()` and account-deletion rewrites move to
+  6.3.** While the app still uploads to Supabase Storage, they must keep
+  reading `storage.objects`.
+- **Locally, the function reaches storage at
+  `host.docker.internal:54321`.**
+  - The app's URLs are signed for `127.0.0.1:54321`.
+  - The function's own calls are signed for the address it calls.
+  - **Signed for `kong:8000`, storage refused them
+    (`SignatureDoesNotMatch`).** Signed for `host.docker.internal:54321`,
+    they pass. Found with a probe that signed the same delete for
+    several hosts.
+  - On R2 there's one address, so production isn't affected.
+- **The local key pair is the Supabase CLI's fixed default** (the same
+  on every local stack, checked against `supabase status`), used only
+  when no `STORAGE_S3_*` secret is set. With none set, the function
+  refuses to run anywhere but the local stack.
+
+**Found while testing:**
+- **A `CASE` inside a PL/pgSQL `IF` condition** ends the condition at
+  the `CASE`'s own `THEN`: "syntax error at end of input". The first
+  local apply failed and rolled back cleanly. Fixed by working the value
+  out first.
+- **The local runtime never reloads edited code on this laptop**
+  (running-locally.md gotcha 13, now "every time"). A new function also
+  needed the stack stopped and started (gotcha 9). Gotcha 17 is new.
+- **The live script couldn't create an invite-only Room** with
+  `return=representation`. Its creator can't see it until the owner
+  membership exists, so RLS refuses. It uses a request Room.
+
+**Checked:**
+- `phase11_slice6_suite.js`, 65 checks: every rule, by kind, action and
+  person, then the upload checks and the closed doors.
+- `phase11_slice6_live.js`, 23 checks: real URLs. A bigger file and
+  another type are refused by storage; nothing is given to an outsider;
+  a deleted file is `404`.
+- **`run.js --live`: 645 of 645**, with the data before and after the
+  same.
+
+---
+
+## 2026-12-02 — Slice 6.1: presigned R2 links lock an upload to its size and type
+
+Slice 6 moves files from Supabase Storage to Cloudflare R2 (decided
+2026-11-24). R2 knows nothing about Rooms, so the 18 RLS policies on
+`storage.objects` move into a `media` Edge Function that checks access
+and hands out short-lived presigned URLs. It's planned in four
+sub-slices (roadmap). 6.1 tested the pieces before any code.
+
+**Set up:**
+- A Cloudflare account with an R2 bucket, `chasien-media`.
+- An **account** API token (not a user token, which stops working if
+  that user leaves the account), with Object Read & Write on that one
+  bucket and no expiry. Its S3 key pair is in the gitignored
+  `supabase/.env.r2.local`.
+
+**Tested** with a throwaway script, signing the way the Edge Function
+will: `aws4fetch` 1.0.20, the library Cloudflare's docs show,
+`signQuery` with all headers signed. Run against R2 and against the
+local stack's Supabase Storage S3 endpoint
+(`supabase status`: `STORAGE_S3_URL`, `S3_PROTOCOL_*`). Both, 12 of 12:
+- **An upload link signs `content-length`, `content-type` and `host`.**
+  - The exact file: accepted.
+  - **A bigger file: `403`.**
+  - Another type: `403`.
+- **A view link:**
+  - returns the bytes;
+  - answers a range request with `206` (video seeking);
+  - edited to point at another file, `403`;
+  - expired: refused. R2 says `403 ExpiredRequest`, Supabase says
+    `400 ExpiredToken`.
+- **The server can `HEAD` a file for its size, and a delete link
+  works.**
+
+**Decided from it:**
+1. **No "confirm upload" step.** Cloudflare's docs only promise that a
+   signed `Content-Type` is enforced; the size was the open question.
+   Since R2 refuses a body of another length, the `media` function
+   signs the exact size and type it has checked against the limits.
+   A modified client can't upload anything bigger or of another kind.
+2. **Locally, Supabase Storage's S3 endpoint stands in for R2.** The
+   same signing code, with only the address and keys differing. No
+   extra container, which matters on this laptop's RAM
+   (running-locally.md).
+3. **One R2 bucket, with the five old bucket names as key prefixes**
+   (agreed with Thenuja the same day)
+   (`post-media/…`, `story-media/…`). The paths stored in the database
+   stay as they are, and one CORS policy and one key cover it all.
+
+**Cloudflare asked for a payment card** to switch R2 on, even on the
+free plan (Thenuja, 2026-12-02). Usage within the free allowance is
+still $0. Its docs only call it a "checkout flow".
+
+**Still open:** the bucket's CORS policy for the web app, set in 6.4.
+
+**Revisit** if R2 ever stops enforcing a signed `content-length`. The
+6.1 script is the check: keep it in the tests when 6.2 adds a live
+script.
+
+---
+
 ## 2026-12-01 — Phase 11 slice 5, first half: the app on production, and a verification link in one transaction
 
 The A14 ran the app against the hosted project for the first time, through

@@ -29,6 +29,7 @@ const SQL_SUITES = [
   ['phase10_slice5_suite.js', 'profile details'],
   ['phase10_slice6_suite.js', 'limits'],
   ['phase11_slice5_suite.js', 'a verification link in one transaction'],
+  ['phase11_slice6_suite.js', 'the file gate, rule by rule'],
 ];
 const LIVE_SCRIPTS = [
   ['security_edge_live.js', 'Edge Functions, wrong role'],
@@ -36,6 +37,7 @@ const LIVE_SCRIPTS = [
   ['phase10_slice3_live.js', 'DMs and sub-groups'],
   ['phase10_slice6_live.js', 'email, upload and rate limits'],
   ['phase11_slice2_live.js', 'signup and reset by code'],
+  ['phase11_slice6_live.js', 'the media function and its URLs'],
 ];
 
 const node = (file) => spawnSync(process.execPath, [path.join(HERE, file)], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -59,6 +61,7 @@ const report = (name, what, t) => {
 
 function cleanUpAfterLive() {
   psql(`
+    delete from media_files where split_part(path, '/', 1) in (select id::text from rooms where slug like 'zz-%');
     delete from rooms where slug like 'zz-%';
     delete from conversations where kind = 'dm' and dm_user_a = '22222222-2222-2222-2222-222222222222' and dm_user_b = '44444444-4444-4444-4444-444444444444';
     delete from notifications where type in ('friend_request', 'friend_accept') and created_at > now() - interval '1 hour';
