@@ -234,8 +234,25 @@ silently not delivered. To run your own copy, you'd create your own
 Firebase and EAS projects and change `owner`, `projectId`, the Android
 package name and `google-services.json` to match.
 
-Release builds and the signing key are covered in the "APK Beta Phase" of
-`docs/roadmap.md`.
+**A standalone APK** (the app's code inside, pointing at production) is
+built on EAS, not on the laptop: a release build made locally reads
+`.env.local` and would point at `localhost`. From `mobile/`, signed in as
+the account that owns the project (`npx eas-cli login`, typed by you):
+
+```bash
+npx --yes eas-cli@latest build --platform android --profile apk
+```
+
+- `mobile/eas.json` has the profiles; the hosted URL and anon key are EAS
+  environment variables, so no file is needed.
+- EAS signs with the project's key and numbers the build itself.
+- **The root `.easignore` decides what gets uploaded.** It repeats every
+  `.gitignore`, because eas-cli on Windows ignores `mobile/.gitignore`
+  (`docs/running-locally.md`, gotcha 18). Change it whenever a
+  `.gitignore` changes.
+
+The rest of release builds (the signing key, versions) is in the "APK
+Beta Phase" of `docs/roadmap.md`.
 
 ---
 

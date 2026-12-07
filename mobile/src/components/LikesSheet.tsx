@@ -110,7 +110,7 @@ const LikesSheet = forwardRef<LikesSheetHandle, { viewerId: string }>(function L
             const label = status === 'none' ? 'Add friend' : status === 'pending_sent' ? 'Requested' : status === 'pending_received' ? 'Accept' : 'Friends';
             return (
               <View style={styles.row}>
-                <Avatar gradient={item.userId} letter={item.name.charAt(0).toUpperCase() || '?'} size={48} />
+                <Avatar gradient={item.userId} photoPath={item.avatarPath} letter={item.name.charAt(0).toUpperCase() || '?'} size={48} />
                 <View style={styles.rowText}>
                   <Text style={styles.handle} numberOfLines={1}>
                     {item.handle}

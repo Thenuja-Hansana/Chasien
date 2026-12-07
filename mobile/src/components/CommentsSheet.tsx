@@ -150,6 +150,7 @@ const CommentsSheet = forwardRef<
             <View style={[styles.row, item.isReply && styles.replyRow]}>
               <Avatar
                 gradient={item.comment.authorId ?? 'mara'}
+                photoPath={item.comment.authorAvatarPath}
                 letter={item.comment.authorName.charAt(0).toUpperCase() || '?'}
                 size={item.isReply ? 30 : 40}
               />

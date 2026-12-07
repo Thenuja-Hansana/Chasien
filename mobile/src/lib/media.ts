@@ -7,11 +7,12 @@ import {
   randomId,
   signBucketUrls,
   uploadBase64,
-  uploadLocalFile,
+  uploadVideoFile,
   type FeedShape,
   type MediaFraming,
   type PhotoEdit,
   type PickedImage,
+  type VideoUploadStatus,
 } from '@/lib/mediaUtils';
 
 /**
@@ -100,11 +101,8 @@ function assetToPickedMedia(asset: ImagePicker.ImagePickerAsset): PickedMedia {
 
 /**
  * Stories (Phase 7) accept either kind, from either source — the only
- * media picker in the app that does. Video isn't compressed client-side
- * (no video-compression module in this app; `story-media`'s size
- * ceiling is set with that in mind — see
- * supabase/migrations/20260901190000_story_media_storage.sql), so it's
- * uploaded via uploadLocalFile() the same way voice notes are.
+ * media picker in the app that does. A video is shrunk on the phone and
+ * uploaded by `uploadVideoFile()` (lib/mediaUtils.ts), as post clips are.
  */
 export async function pickImageOrVideo(): Promise<PickedMedia | null> {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -126,27 +124,36 @@ export async function pickImageOrVideo(): Promise<PickedMedia | null> {
 }
 
 /**
- * Opens the OS's own camera app to capture a fresh photo or video —
- * `expo-image-picker` already does this (`launchCameraAsync`), no
- * separate `expo-camera` dependency or custom live-preview screen
- * needed. Deliberately not auto-invoked on mount the way
- * `pickImageOrVideo()` briefly was for stories: on web specifically,
- * the browser silently blocks `launchCameraAsync` unless it's called
- * directly from a user interaction (a button press), not from an effect
- * — call this only from a tap handler.
+ * Opens the OS's own camera app to take a photo or record a video, one or
+ * the other (stories' "Take photo" and "Record video"). Returns null when
+ * the user cancels or declines the permission prompt.
+ *
+ * One kind per call because Android's camera app is asked for either a
+ * photo (`ACTION_IMAGE_CAPTURE`) or a video (`ACTION_VIDEO_CAPTURE`),
+ * never both. Asked for both, expo-image-picker sends the photo request
+ * (`ImagePickerOptions.kt`), so a single "photo or video" button could
+ * never record on Android (found 2026-12-07).
+ *
+ * Call this only from a tap handler: on web the browser silently blocks
+ * `launchCameraAsync` unless a user interaction starts it.
  */
-export async function captureImageOrVideo(): Promise<PickedMedia | null> {
+export async function captureWithCamera(kind: 'image' | 'video'): Promise<PickedMedia | null> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) return null;
 
   const result = await ImagePicker.launchCameraAsync({
-    mediaTypes: ['images', 'videos'],
+    mediaTypes: kind === 'video' ? ['videos'] : ['images'],
     quality: 1,
     // The OS camera stops recording by itself at the limit.
     videoMaxDuration: MAX_CLIP_SECONDS,
   });
   if (result.canceled) return null;
-  return assetToPickedMedia(result.assets[0]);
+  const asset = result.assets[0];
+  // In case a camera app ignores the limit: the same check as a gallery pick.
+  if (asset.type === 'video' && (asset.duration ?? 0) > MAX_CLIP_SECONDS * 1000) {
+    throw new Error(CLIP_TOO_LONG_MESSAGE);
+  }
+  return assetToPickedMedia(asset);
 }
 
 /** IG's own composer cap. create_post() refuses an 11th too (20261002120000), as it does a 5th poll option — MAX_POLL_OPTIONS in components/create/PollTabFields.tsx — so this number has to match the function's. Also MediaGridPicker.tsx's cap on how many gallery items can be selected for a single Post. */
@@ -162,19 +169,25 @@ export const MAX_POST_MEDIA_ITEMS = 10;
  * policies parse both segments back out to answer "is the caller a
  * member of this Room" and "does the caller own this object" — see
  * supabase/migrations/20260814063412_post_media_storage.sql. Branches
- * exactly like stories.ts's createStory(): video is uploaded as-is (no
- * client-side video compression in this app), image goes through the
- * same 'feed' crop/compress every single-image post already used — in the
- * post's `shape` (every photo in a post shares one), with the photo
- * editor's crop/rotate/flip applied if it has one.
+ * exactly like stories.ts's createStory(): video is shrunk on the phone
+ * and uploaded by `uploadVideoFile()`, reporting its progress through
+ * `onVideoStatus`; image goes through the same 'feed' crop/compress every
+ * single-image post already used — in the post's `shape` (every photo in a
+ * post shares one), with the photo editor's crop/rotate/flip applied if it
+ * has one.
  */
-export async function uploadPostMedia(media: PickedMedia, roomId: string, userId: string, shape?: FeedShape): Promise<string> {
+export async function uploadPostMedia(
+  media: PickedMedia,
+  roomId: string,
+  userId: string,
+  options: { shape?: FeedShape; onVideoStatus?: (status: VideoUploadStatus) => void } = {},
+): Promise<string> {
   if (media.kind === 'video') {
     const path = `${roomId}/${userId}/${randomId()}.mp4`;
-    await uploadLocalFile(BUCKET, path, media.uri, 'video/mp4');
+    await uploadVideoFile(BUCKET, path, media.uri, options.onVideoStatus);
     return path;
   }
-  const base64 = await compressImageForUpload(media, 'feed', { shape, edit: media.edit });
+  const base64 = await compressImageForUpload(media, 'feed', { shape: options.shape, edit: media.edit });
   const path = `${roomId}/${userId}/${randomId()}.jpg`;
   await uploadBase64(BUCKET, path, base64, 'image/jpeg');
   return path;

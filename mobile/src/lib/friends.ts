@@ -2,7 +2,10 @@ import { supabase } from '@/lib/supabase';
 
 export type FriendshipStatus = 'none' | 'pending_sent' | 'pending_received' | 'friends';
 
-export type Friend = { id: string; handle: string; name: string };
+/** `avatarPath` is a storage path for <Avatar photoPath> (lib/avatars.ts), null for no photo. */
+export type Friend = { id: string; handle: string; name: string; avatarPath: string | null };
+
+type FriendProfile = { id: string; handle: string; name: string; avatar_url: string | null };
 
 /** friendships.user_a/user_b are stored in canonical sorted order (user_a < user_b), same convention conversations.dm_user_a/dm_user_b already uses. */
 function orderedPair(a: string, b: string): [string, string] {
@@ -62,7 +65,7 @@ export async function removeFriendship(myId: string, otherId: string): Promise<v
   if (error) throw error;
 }
 
-const FRIEND_SELECT = 'user_a, user_b, a:profiles!friendships_user_a_fkey(id, handle, name), b:profiles!friendships_user_b_fkey(id, handle, name)';
+const FRIEND_SELECT = 'user_a, user_b, a:profiles!friendships_user_a_fkey(id, handle, name, avatar_url), b:profiles!friendships_user_b_fkey(id, handle, name, avatar_url)';
 
 /** Every accepted friendship a profile has — visible for any profile, not just your own (accepted rows are public, see the friendships RLS policy). */
 export async function fetchFriends(userId: string): Promise<Friend[]> {
@@ -73,7 +76,10 @@ export async function fetchFriends(userId: string): Promise<Friend[]> {
     .eq('status', 'accepted');
   if (error) throw error;
 
-  return ((data ?? []) as unknown as { user_a: string; a: Friend; b: Friend }[]).map((row) => (row.user_a === userId ? row.b : row.a));
+  return ((data ?? []) as unknown as { user_a: string; a: FriendProfile; b: FriendProfile }[]).map((row) => {
+    const friend = row.user_a === userId ? row.b : row.a;
+    return { id: friend.id, handle: friend.handle, name: friend.name, avatarPath: friend.avatar_url };
+  });
 }
 
 export async function fetchFriendCount(userId: string): Promise<number> {

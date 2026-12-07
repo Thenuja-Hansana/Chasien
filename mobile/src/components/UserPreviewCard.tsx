@@ -12,7 +12,7 @@ import { cachedImageSource } from '@/lib/mediaUtils';
 import { fetchRecentPostsByAuthor, type AuthorPostPreview } from '@/lib/posts';
 import { fetchProfile, formatLastActive, type Profile } from '@/lib/profiles';
 
-type PreviewProfile = Pick<Profile, 'id' | 'handle' | 'name' | 'bio' | 'last_active_at'>;
+type PreviewProfile = Pick<Profile, 'id' | 'handle' | 'name' | 'avatar_url' | 'bio' | 'last_active_at'>;
 
 /**
  * The Instagram-style "tap a person, see a small preview" card — every
@@ -89,7 +89,7 @@ export default function UserPreviewCard({ userId, visible, onClose }: { userId: 
             </View>
           ) : (
             <>
-              <Avatar gradient={profile.id} letter={profile.name.charAt(0).toUpperCase() || '?'} size={64} ring />
+              <Avatar gradient={profile.id} photoPath={profile.avatar_url} letter={profile.name.charAt(0).toUpperCase() || '?'} size={64} ring />
               <Text style={styles.name}>{profile.name}</Text>
               <Text style={styles.handle}>@{profile.handle}</Text>
               {profile.last_active_at && <Text style={styles.activeStatus}>{formatLastActive(profile.last_active_at)}</Text>}
@@ -121,9 +121,15 @@ export default function UserPreviewCard({ userId, visible, onClose }: { userId: 
                             cachePolicy="memory-disk"
                             transition={150}
                           />
+                        ) : post.hasPoll ? (
+                          // The app's own grey icon, not a "📊" (2026-12-07).
+                          <View style={styles.postThumbPoll}>
+                            <Icon name="chartLine" size={14} color={colors.neutral[500]} />
+                            <Text style={styles.postThumbText}>Poll</Text>
+                          </View>
                         ) : (
                           <Text style={styles.postThumbText} numberOfLines={4}>
-                            {post.hasPoll ? '📊 Poll' : (post.text ?? '')}
+                            {post.text ?? ''}
                           </Text>
                         )}
                       </View>
@@ -237,6 +243,10 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 9.5,
     color: colors.neutral[400],
     textAlign: 'center',
+  },
+  postThumbPoll: {
+    alignItems: 'center',
+    gap: 3,
   },
   visitButton: {
     flexDirection: 'row',

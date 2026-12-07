@@ -17,6 +17,449 @@ table is in that day's item 5.
 
 ---
 
+## 2026-12-07 — Where things stand
+
+### 1. What's next
+**You asked** what the next step is. Checked first:
+- **Nothing new on production since the APK** (read-only): no file
+  uploaded after 2026-12-03 10:50. So compression hasn't been tried on
+  the standalone APK yet.
+- **The A14 isn't plugged in,** so I couldn't see which build it has.
+- **Problem hit:** the Supabase CLI is now 3.5.0 when fetched through
+  `npx`, and it crashed at start with "Failed to start inspector … Is
+  port 9220 in use?". The terminal Claude runs in sets `BUN_INSPECT`,
+  and this CLI version is a Bun program that obeys it. Fixed by running
+  it with that variable removed (`env -u BUN_INSPECT npx supabase …`).
+  Not a problem in your own terminal.
+
+**The order from here:** test the APK (item 5 of 2026-12-03), then
+docs and a commit, then the APK Beta Phase items that come before
+friends get it (notification channels and icon, a release smoke test,
+a smaller APK, crash reports, backing up the signing key).
+
+### 2. The camera, on the standalone APK
+**You found:** in New Post, taking a photo with the in-app camera
+doesn't work, and neither New Post nor New Story can record a video.
+Found so far, before changing anything:
+- **Not a missing permission.** The release APK asks for exactly what
+  the dev build does, camera and microphone included (`aapt2 dump
+  permissions` on both).
+- **Not this round's changes.** None touched capture code. New Post's
+  camera (`components/create/MediaGridPicker.tsx`) was last changed in
+  October.
+- **New Story: found.** "Take photo or video" calls
+  `captureImageOrVideo()` (`lib/media.ts`), which opens the phone's own
+  camera app through expo-image-picker. With both photos and videos
+  allowed, expo-image-picker sends Android's take-a-picture request
+  (`ACTION_IMAGE_CAPTURE`, `ImagePickerOptions.kt`), because Android has
+  no request for both. So the camera opens in photo mode and can't
+  switch to video. It has been like this since the button was added.
+- **New Post: not found yet.** Its camera is the live preview from
+  expo-camera. Both capture calls swallow every error (`catch {}`), so a
+  failure shows nothing. A photo or clip that does work isn't shown
+  either: it only turns on "Next". Phone logs are needed to tell
+  these apart.
+
+### 3. New Post's camera works; nobody can tell
+**You:** the photo is taken, but it doesn't show anywhere until the
+posting step; only "Next" turns on, so people don't know the app took
+it. You asked for the shot to become the main screen, as in Instagram,
+with a way to add or take another.
+
+**Proposed** (waiting for your choices):
+- **New Post:** a shot goes straight to the review screen, opened on
+  that photo, with an "Add more" button back to the camera and gallery.
+  The same after a clip recording stops. A failed shot says so.
+- **New Story:** "Take photo" and "Record video" instead of the one
+  button.
+- **Open:** whether the Post tab's camera should record video too (today
+  that's the Clip tab), and whether stories should get the in-app
+  camera instead of the phone's camera app.
+
+### 4. Built: a shot opens on review, stories record, Post tab records
+**You chose:** 1 A (straight to review, with "Add more"), 2 A (two
+camera buttons in New Story), 3 B (a Photo | Video switch on the Post
+tab's camera). All in the app's screens; no backend change.
+
+Read in this order:
+1. **`lib/media.ts`:** `captureImageOrVideo()` became
+   `captureWithCamera('image' | 'video')`, so each call asks Android's
+   camera app for exactly one kind. A video longer than 60 s is refused
+   as a gallery pick is, in case a camera app ignores the limit.
+2. **`app/c/[communityId]/create-story.tsx`:** "Take photo" and "Record
+   video" (a new `video` icon in `components/Icon.tsx`), then "Choose
+   from gallery".
+3. **`components/create/MediaGridPicker.tsx`** (New Post's camera and
+   gallery):
+   - **A shot confirms by itself.** After a photo, or when a recording
+     stops, the grid hands the parent the post's whole list with the
+     shot last, and a flag saying a shot was taken. The hidden list the
+     shots used to go into is gone.
+   - **The Post tab's Photo | Video switch** sits above the shutter
+     (hidden while recording). On Video the shutter records, tap to
+     start and tap to stop, as on the Clip tab. The microphone is asked
+     for only once Video is chosen.
+   - **Without microphone permission a video records silent** instead
+     of failing (`mute`).
+   - **A failed shot says so** on the camera: "Couldn't take the photo.
+     Try again." or "Couldn't record the video. Try again."
+   - **"Next" during a recording stops it** and goes on with the video.
+     The grid is locked while a shot is being taken. A recording that
+     ends after the grid has closed (a tab switch) is dropped.
+4. **`components/PostMediaCarousel.tsx`:** an optional `initialIndex`,
+   so a carousel can open on a later slide. Only the composer passes
+   it; the feed is unchanged.
+5. **`components/create/PostTabFields.tsx`** (the review screen): opens
+   on the shot just taken, and has an **"Add more"** button under the
+   media (hidden at 10 items) that goes back to the camera and gallery
+   with everything kept.
+6. **`app/c/[communityId]/create-post.tsx`:** the wiring, and a size for
+   a lone video recorded on the Post tab (taken from the player, long
+   side as height, the way the Clip tab already sizes its recordings),
+   so it shows in the feed at the right shape.
+
+**Checks:** typecheck, lint and the React Compiler check pass (127
+components, none skipped). Next: try it on the A14.
+
+### 5. Trying it: "the app is stuck"
+**On the A14** (development build again: the standalone app
+uninstalled, the 12-03 dev build installed, Metro over USB):
+- **New Story → Record video works.** The camera opened in video mode.
+- **"Stuck" was the USB link dropping.** adb had lost the phone while
+  Windows still showed it. The dev build loads the compression code
+  from Metro the first time it's needed (a dynamic `import()`), so that
+  load hung. After restarting adb, the load failed, and the story went
+  up uncompressed (13 MB), as agreed for a failed compression. The
+  standalone APK has the code built in, so it can't happen there.
+- **Production (read-only):** the two post videos from the standalone
+  APK at 08:40 and 08:41 came to 1.47 MB and 0.96 MB, so compression
+  works in the release build.
+
+### 6. Four more issues: what's behind each
+**You listed four:**
+1. **A new profile photo doesn't show on your posts and stories.**
+   Posts, the clips viewer, the story bar and viewer, comments, likes
+   and chat all draw a letter avatar (`components/Avatar.tsx` without
+   `imageUrl`). Only the profile page and its edit screen load the
+   photo. The data is there to use: every signed-in user may read
+   `profiles.avatar_url` and any profile photo (`media_access()`), and
+   each new photo gets a new file name, so the image cache can't show
+   an old one.
+2. **Explore: "Open" on a Room you're in says you're already a
+   member.** The button reads "Open" but runs the join action
+   (`handleJoin` → `joinRoom()`), so the server refuses
+   (`app/discover.tsx`).
+3. **Chat uses colour emoji as icons.** The chat lists show "📷 Photo"
+   and "🎤 Voice message" (`app/chats/index.tsx`,
+   `app/c/[communityId]/chat/index.tsx`). The same appears as "📊
+   Poll" on a profile and its preview card, and a "📷" prefix in Home's
+   latest-post line (`lib/posts.ts`).
+4. **No warning before removing a photo or video from a post draft.**
+   The review screen's × removes at once (`PostTabFields.tsx`). A photo
+   taken with the in-app camera isn't saved anywhere else, so it's
+   gone.
+
+**Proposed:** a fix for each, waiting for your go-ahead.
+
+### 7. Built: removing from a draft asks first
+**You chose** the recommended fix. In `components/create/PostTabFields.tsx`
+(the review screen) the × is now a trash icon, and it opens a warning
+(`ConfirmModal`) before anything is removed, one photo or many:
+- **From the gallery:** "Remove this photo? It comes out of this post.
+  It stays in your gallery."
+- **Taken in Chasien:** "You took this photo in Chasien, so it isn't
+  saved anywhere else. Removing it deletes it."
+
+The app can tell the two apart because a gallery item carries the
+gallery's id (`assetId`) and a shot from the in-app camera doesn't.
+
+### 8. Built: Explore shows "Joined"
+**You chose** the fix. In `app/discover.tsx`, a Room you're already in
+shows a grey **Joined** button that can't be tapped, instead of "Open"
+running the join action. `app/search.tsx` had the same button and got
+the same change. Opening the Room is still a tap on its card.
+
+### 9. Built: grey icons instead of colour emoji
+**You chose** the recommended fix, everywhere it appeared:
+- **`components/PreviewLine.tsx` (new):** one line of preview text with
+  an optional small grey icon in front, and room for a name before it
+  ("Nadia: ").
+- **`lib/chat.ts` → `messagePreview()`:** what a chat row's last line
+  says: the text, or a camera icon with "Photo", or a microphone with
+  "Voice message". Both chat lists use it
+  (`app/chats/index.tsx`, `app/c/[communityId]/chat/index.tsx`).
+- **Home's latest-post line:** `lib/posts.ts` now says which icon goes
+  with the post (camera for a photo, video for a clip) instead of
+  putting "📷" in the text; `app/index.tsx` draws it with `PreviewLine`.
+- **A poll on a profile and its preview card:** the app's chart icon
+  and "Poll" (`app/u/[userId]/index.tsx`,
+  `components/UserPreviewCard.tsx`).
+
+Emoji reactions in chat stay: those are what people chose to send.
+
+**Checks for 7–9:** typecheck, lint and the React Compiler check pass
+(128 components, none skipped).
+
+### 10. Building: profile photos everywhere a person appears
+**You chose** option B: the real photo wherever a person shows, not
+just on posts and stories. How it moves through the layers, in reading
+order:
+1. **`lib/posts.ts`, `lib/stories.ts`, `lib/chat.ts`,
+   `lib/notifications.ts`, `lib/friends.ts`, `lib/blocks.ts`:** each
+   query that reads a person's handle and name now reads
+   `profiles.avatar_url` too: post and clip authors, tagged people,
+   likes, comments, Room members you can tag, stories, chat messages,
+   notifications, friends, blocked people. That's the photo's storage
+   path, not a picture. Any signed-in person could already read it
+   (20261002130000), so no database change is needed for these.
+2. **`lib/avatars.ts` (new):** turns paths into signed URLs through the
+   `media` function and shares them. Every avatar that appears in the
+   same moment is signed in one request, and a face signed once is
+   reused by every screen after it, so scrolling a feed doesn't sign
+   the same photo for every post. URLs last an hour; it signs again
+   after 45 minutes.
+3. **`components/Avatar.tsx`:** a new `photoPath` prop. The letter shows
+   until the photo arrives, and stays for someone with no photo.
+4. **The screens** pass the path: `PostCard`, the clips viewer, the
+   story bar and viewer, the post screen and its comments, the likes
+   sheet, the tag-people sheet, chat messages, notifications, friends,
+   blocked, the preview card.
+5. **Two places read people through the database,** so they need a
+   migration,
+   `supabase/migrations/20261207100000_profile_photos_in_search_and_inbox.sql`:
+   - `search_profiles()` (Search's people) returns `avatar_url` as well.
+     Adding a column means dropping the function and creating it again,
+     so its grant is given back in the same file.
+   - The `my_inbox` view adds each DM person's photo path, for the
+     Chats list and the chat header.
+
+   Until it's on production, the app works as before there: those two
+   show the letter.
+
+**Why a new photo now shows everywhere:** posts and stories don't keep a
+copy of the photo. They're read with the author's current
+`avatar_url`, and each upload gets a new file name, so nothing cached
+can stand in for the new photo.
+
+**Checks:**
+- **The app:** typecheck, lint and the React Compiler check pass (129
+  components, none skipped).
+- **Local stack:** Docker Desktop was off. Started it, then
+  `supabase start`. The edge runtime came up `Exited`, as the runbook
+  warns (step 3), and `docker start` fixed it. Applied the migration
+  locally.
+- **Security re-check** (`node supabase/tests/run.js --live`): 662 of
+  662 pass. It flagged files 7 → 6: the cleanups the live tests run
+  also removed one old local file whose time was up (an expired story,
+  or an upload nobody attached for over a day). It went down, not up,
+  so no test left anything behind. Local data only.
+- **The function and the view, as a signed-in user** (in a transaction,
+  rolled back): a photo path given to the other person in a DM came
+  back in `my_inbox` and in `search_profiles()`. Signed out, nobody can
+  call `search_profiles()`. It's still SECURITY INVOKER with
+  `search_path` set.
+- **Every new query, through the real API, as test users:** posts,
+  tags, likes, comments, taggable members, stories, messages,
+  notifications, friends, blocked, the inbox, search: all accepted, all
+  carry `avatar_url`. Someone in no Room still gets zero posts,
+  messages and stories.
+- **Production, read-only** (`db push --dry-run`): this migration is
+  the only one it doesn't have.
+
+**Next:** try it on the A14 (it isn't plugged in), then your OK to push
+the migration to production.
+
+### 11. On the A14
+**You plugged the phone in.** adb first showed it `offline`, then not at
+all; a second adb restart brought it back. Tunnels set
+(`adb reverse` 8081 and 54321), the development build opened on Metro.
+
+**This build talks to production,** not the local stack:
+`mobile/.env.development.local` names the hosted project and wins over
+`.env.local`. So on the phone I only looked: no posting, joining,
+deleting, and no opening chats or stories (that marks them seen).
+
+What it showed:
+- **Fix 2, Explore:** "Joined" was there, but read as plain grey text:
+  its fill was `colors.surface`, the same as the card. Now
+  `colors.divider`, a visible grey pill. Tapping it then **opened the
+  Room**: a `disabled` Pressable lets the tap through to the card around
+  it. Now the button is never `disabled`; when it can't act it takes
+  the tap and ignores it, and tells screen readers it's disabled. Tapped
+  again: nothing happens. Same change in `app/search.tsx`.
+- **Fix 1, photos:** your photo shows in the story bar and on your posts
+  in Moggers. For a moment after opening the Room the letter shows, then
+  the photo: the fallback working as meant.
+- **Fix 3, icons:** Home's "Theuja: Photo" and "Thenuh: Photo" lines and
+  the Chats list's "Voice message" have the grey icons.
+- **Not tried yet:** fix 4 and the camera. The build was reinstalled
+  this morning, so it has no camera or photos permission; that's yours
+  to give on the phone. Comments and likes sheets: the posts here have
+  none. DMs: this account has none, and they need the migration anyway.
+
+**Checks:** typecheck, lint, React Compiler (129, none skipped) pass.
+
+### 12. You tested it all: it works. Docs, then a commit
+**You tested** fix 4 and the camera yourself and said everything works,
+and asked for a commit without a co-author line.
+
+**Docs written first,** since the last commit (2026-12-02) none had
+been:
+- **`docs/decision-log.md`:** four entries: clip compression
+  (2026-12-02), the first standalone APK on EAS with the `.easignore`
+  workaround (2026-12-03), the camera changes and the four fixes
+  (2026-12-07).
+- **`docs/roadmap.md`:** the clip item, `eas.json` and version numbering
+  ticked; a note on the signing key (EAS signs with the Phase 6 key;
+  the backup is still to do); a done item for what testing found; the
+  current focus brought up to date.
+- **`docs/architecture.md`:** compression in Limits; the clip bullet
+  under free tiers (it still said no cache, no compression); profile
+  photos wherever a person appears.
+- **`docs/running-locally.md`:** gotchas 18 (eas-cli ignores
+  `mobile/.gitignore` on Windows), 19 (adb `offline`), 20 (the Supabase
+  CLI and `BUN_INSPECT`).
+- **`SETUP.md`:** how to build the standalone APK on EAS.
+
+**Not done:** the migration isn't on production. Until it is, search
+results and DM rows show the letter there.
+
+---
+
+## 2026-12-03 — Clip compression: the first native build on this laptop
+
+### 1. Last night's build, and where it stopped
+**You asked for the status.** The build from yesterday (2026-12-02,
+item 34) never finished:
+- **The Gradle download** stalled at about 85%, and the wrapper gives up
+  after 10 seconds of silence. Finished it with `curl` (it resumes and
+  retries) and checked it against gradle.org's published SHA-256. It
+  matched.
+- **Gradle then downloaded a JDK 17 by itself** (about 190 MB from
+  GitHub): React Native's build plugin asks for Java 17
+  (`jvmToolchain(17)`), and this laptop has only 8, 21 and 25.
+- **The connection runs at about 0.1–0.27 MB/s,** so the libraries took
+  hours. The build was started with longer Gradle network timeouts and
+  more retries, on its command line only.
+- **It stopped at 23:18** when the session ended, still configuring
+  `:app`. No APK. 1.6 GB of downloads stay in Gradle's cache, so nothing
+  is lost.
+
+**Restarted** as a process of its own, logging to a file, so it no
+longer dies with the session. The phone isn't plugged in; the build
+doesn't need it, the install will.
+- **The 08:31 start failed at once:** "'gradlew.bat' is not
+  recognized". This shell doesn't look in the current folder for
+  programs, so `gradlew.bat` needs its full path. The watch on the log
+  missed it, because it only looked for Gradle's own error lines.
+- **Started again at 08:36** with the full path. The watch now also
+  reports when the build process ends, whatever the reason.
+
+### 2. The build is done, and the APK is in Downloads
+**Built at 09:06,** after 30 minutes ("BUILD SUCCESSFUL", 588 tasks).
+Everything it downloaded was already cached, so this run was all
+compiling. The log's warnings are only deprecations inside Expo's own
+Kotlin code. The new compressor library compiled with the rest.
+- **The APK:** about 105 MB, ARM64 phones only (the A14 is one).
+- **You asked** for it on the PC so you can move it to the phone
+  yourself, because the phone isn't plugged in. It's copied to the
+  laptop's Downloads folder as `chasien-dev-2026-12-03.apk`, checked
+  identical to the build output (same SHA-256).
+- **This is a development build.** It loads the app's code from Metro on
+  this laptop, so it only works while the phone can reach the laptop:
+  over USB with `adb reverse`, or on the same Wi-Fi. It isn't the
+  build for the friends' beta. That needs a standalone release build,
+  made after compression is tested.
+- **Metro is running** with a cleared cache (`npx expo start
+  --dev-client --port 8081 --clear`). It answers on the laptop's Wi-Fi
+  address too. Windows Firewall already lets Node in on this network,
+  which is set to Public.
+
+**What's next:** install the APK on the A14, connect it to Metro, sign
+in again, then test the clips (60 s clip, story video, mixed post).
+
+### 3. A standalone APK instead
+**You asked** why the phone needs the same Wi-Fi, then: "we need a full
+.apk that can use any internet service". That's a release build, with
+the app's code inside, which is the APK Beta Phase's `eas.json` item.
+Found while checking:
+- **A release build made on this laptop would point at the local
+  stack.** Expo reads `.env.local` for a release build, and that file
+  says `localhost:54321`. `.env.development.local` (production) is read
+  only in development.
+- **EAS (Expo's cloud build) already has a signing key:** the upload
+  key made in Phase 6 to get past Expo's credentials screen (decision-log,
+  the push entry). The key file itself isn't on this laptop.
+- **`google-services.json` is in git,** so a cloud build gets it.
+- **The tracked files come to a few MB,** so uploading the project to
+  EAS is quick even on this connection.
+- **This laptop is signed in to a different Expo account,** one with no
+  access to the project. A cloud build needs a sign-in with the account
+  that owns it (`npx eas-cli login`, which only you can type).
+
+**Proposed:** build the APK on EAS, not on this laptop. Waiting for your
+go-ahead.
+
+### 4. The first EAS build
+**You signed in** to Expo as the account that owns the project, which
+answered the question above.
+- **Checked first, read-only:** EAS holds the Phase 6 upload key as the
+  project's default Android key (alias `chasien-upload`, made
+  2026-09-01), plus the push credential. No build settings existed yet.
+- **`mobile/eas.json`** (new), with two profiles:
+  - `apk`: an APK for sideloading;
+  - `production`: an AAB for Play later.
+
+  Both pin Node 24.23.0, CI's major version (EAS refuses `24.x`; it
+  wants an exact version). Each build gets the next `versionCode` from
+  EAS (`appVersionSource: remote`, `autoIncrement`).
+- **EAS environment variables:** `EXPO_PUBLIC_SUPABASE_URL` (plain text)
+  and `EXPO_PUBLIC_SUPABASE_ANON_KEY` (sensitive), in `preview` and
+  `production`, copied from `.env.development.local` without printing
+  them. Both end up inside the app anyway: the anon key is public by
+  design, and Row Level Security protects the data.
+- **The first upload failed:** 411 MB, cut off at 350 MB. It also warned
+  that `google-services.json` "is not checked in", though git tracks
+  it.
+  - **The cause is in eas-cli 27, on Windows.** It reads each folder's
+    `.gitignore` but compares the folder `mobile/` with Windows paths
+    like `mobile\android`, so `mobile/.gitignore` never applies, and
+    `mobile/android` (about 3 GB of native build output) went in.
+  - **The fix:** a root `.easignore`. While it exists, eas-cli uses it
+    instead of every `.gitignore`, from the repo root, so the slashes
+    don't matter. It repeats all four `.gitignore` files, so it has to
+    change when they do.
+  - **Checked before uploading again,** by running eas-cli's own filter
+    code over the repo: 349 files, about 5 MB. That's git's own set. No
+    env file, key, `node_modules` or `android/` is in it.
+- **Second try:** 4.8 MB, uploaded in 2 seconds, signed with the
+  default key, `versionCode` 3 (the failed try used 2).
+
+### 5. The standalone APK is in Downloads
+**Built in 25 minutes** on Expo's free tier (10:26–10:51), queued for
+under a minute. Downloaded to the laptop's Downloads folder as
+`chasien-2026-12-03.apk`. Checked on the file itself:
+- **153 MB, the full size.** It carries native code for all four chip
+  types (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`). Trimming to the
+  two ARM ones would make it smaller; that's for later.
+- **Signed with the Phase 6 upload key:** `apksigner` shows the same
+  SHA-256 certificate fingerprint EAS lists for the project's default
+  key.
+- **A release build:** `versionCode` 3, version 1.0.0, not debuggable.
+- **Points at production:** the bundled code contains the hosted
+  project's address once, and `localhost:54321` nowhere. The
+  compressor is in it too.
+
+**What's next:**
+- Uninstall the dev client on the A14 (different signing key), install
+  this APK and sign in.
+- Test the clips (60 s clip, story video, mixed post), then the release
+  smoke test (APK Beta Phase item).
+- Docs once tested: decision-log, roadmap ticks (`eas.json`, version
+  numbering), the eas-cli gotcha in running-locally.
+
+---
+
 ## 2026-12-02 — Slice 6 begins: R2, step 6.1
 
 ### 1. The plan's shape is agreed
@@ -822,19 +1265,193 @@ so `delete_account_data()` wasn't needed.
 
 **Committed and pushed:** the Phase 11 docs and this journal.
 
-### What's next
-- **You:** sign in on the A14 again (push re-registers).
-- **A `docs/phase/phase11.md` write-up,** as every finished phase has
-  one.
-- **Then:** the APK Beta Phase, starting with clip compression (its own
-  plan). Decide on a personal or organisation account soon (the D-U-N-S
-  number can take 30 days).
+### 29. The Phase 11 write-up
+**You said:** "go ahead and do all the write ups". The only finished
+phase without one was Phase 11 (`docs/phase/` has 00–10 and Bones).
+
+**New `docs/phase/phase11.md`,** in the same shape as `phase10.md`:
+1. what was produced, slice by slice;
+2. twelve decisions and their reasons;
+3. a code walkthrough of seven pieces;
+4. the bugs and findings;
+5. what was actually verified, and the known limits;
+6. concepts for the APK Beta Phase;
+7. what's next.
+
+**Written from the decision-log entries for slices 1–4 and 2026-11-26,
+and this week's work. Checked against the data before committing:**
+- the first draft said a story video was tried on production. It
+  wasn't: the stories tested were photos, on both stacks;
+- corrected to say so, and that it uploads through the same function as
+  the post clips that were tested.
+
+**Pointers added:** the roadmap's "Current focus", and
+`notes/notebook/README.md` (phase00 … phase11).
+
+### 30. Questions: the image-variants item, the business track, the closed test
+**"Why is the image loading/caching item unticked?"** Not missed:
+- the cache policy and placeholders were done on 2026-09-15;
+- right-sized variants were blocked on a paid Supabase feature;
+- R2 doesn't resize either, and Cloudflare's resizing would mean public
+  or custom-domain URLs, round the `media` gate;
+- photos are already at most 1080 px, 10–90 KB on production.
+
+Options given: leave it open, move it to Phase 13 (suggested), or build
+upload-time thumbnails now. No answer yet.
+
+**"Can we go to Phase 12 before the business track?"** Mostly yes:
+- the next phase is the APK Beta Phase, which needs nothing from the
+  track;
+- **part A** must come before the $25, because the account type and
+  payments country can't be changed after;
+- **parts B and C** must come before the closed test;
+- suggested: start part A now, alongside the APK work.
+
+**"How do we do the 12-testers, 14-days closed test?"**
+- **Read today on Google's Play Console Help** (14151465, 9845334),
+  via a page reader: 12 testers opted in continuously for the 14 days
+  before applying; someone who leaves doesn't count; there are three
+  sets of questions after; review is usually ≤7 days.
+- **Organisation accounts:** the page doesn't say they're exempt. It
+  covers personal accounts only.
+- **The roadmap's closed-test item** has the details.
+- **The plan is in the chat:** recruit 15–20 through the APK Beta
+  Phase, a Google Group, tasks and a feedback channel, an update during
+  the test, notes for the questions.
+
+### 31. Question: how does Google know the test happened?
+**Because it all happens inside Google Play:**
+- the closed test is a track in Play Console;
+- testers opt in through Google's link with their Google accounts, so
+  Google records who and when;
+- they install from the Play Store;
+- Play Console counts the opted-in testers and their continuous days;
+- crashes reach Google through Android vitals.
+
+**Engagement:** Google asks about it and can require continued testing.
+It doesn't publish exactly what it measures. The answers to the
+questions after the test are reviewed.
+
+**For Chasien:**
+- the private APK round is sideloaded, so Google never sees it, and it
+  doesn't count;
+- the same testers have to opt in again through Play for the 14 days
+  that count.
+
+### 32. Question: do we pay to be on Google Play?
+**Google Play and the Play Store are the same thing.** Play Console is
+the developer side.
+- **$25, once,** for the developer account. It covers every app, with
+  no yearly fee. It's needed before the closed test.
+- **Publishing is free.** Google keeps 15% of subscription sales, and
+  RevenueCat 1% only above $2,500 a month.
+- **The private APK round is $0** and doesn't touch Play. Google's
+  sideloading verification is free for up to 20 devices, and Sri Lanka
+  isn't enforced yet (roadmap, APK Beta Phase).
+- **Apple:** $99 a year, set aside.
+
+### 33. Your path to Play, and the clip compression plan
+**You summed it up:** a private APK for 5–6 close friends first, then
+the $25 and the Play closed test with 15–20 testers. Confirmed, with
+part A before the $25 and parts B and C (privacy policy, Data safety,
+content rating, age) before the closed test. Asked whether to record
+the 5–6 → 15–20 shape in the roadmap.
+
+**You asked to plan clip compression.** Read first:
+- **Today:** video goes up as recorded, through `uploadLocalFile`
+  (post clips in `lib/media.ts`, story videos in `lib/stories.ts`).
+  `MAX_CLIP_SECONDS = 60` exists only to keep a raw file under 25 MB.
+  The composer already shows a status line ("Uploading…").
+- **Expo 57.0.12, RN 0.86.2.** No video-compression module is in the
+  app.
+- **`react-native-compressor`,** from its GitHub README and releases
+  (the npm page refused the fetch):
+  - 2.0.6, 2026-11-02; releases in June, July, October and November
+    2026;
+  - "New Architecture (Turbo Module) Supported";
+  - 2.0 needs `react-native-nitro-modules`, RN 0.75+, Android SDK 24+;
+  - an Expo config plugin, then a new native build;
+  - `Video.compress(uri, { compressionMethod: 'manual', maxSize, bitrate,
+    preserveMetadata }, onProgress)`;
+  - `preserveMetadata: false` drops GPS location and creation date;
+  - `getVideoMetaData`, and cancellation;
+  - **not stated:** the container and codecs, faststart, rotation
+    handling, the licence. To check when installing and testing.
+- **The plan is in the chat.** Three choices for you: quality, what
+  happens if compression fails, and the clip length.
+
+### 34. Clip compression: your choices, and the build
+**You chose:** 720p at about 2 Mbit/s (about 15 MB a minute); if
+shrinking fails, upload the original when it's 25 MB or less; keep
+60 seconds.
+
+**Installed** with `npx expo install`:
+- `react-native-compressor` 2.0.6 and `react-native-nitro-modules`
+  0.37.2 (which brings `nitro-core`). All MIT. The install added the
+  config plugin to `app.json`; it turns out to do nothing at all, the
+  native code is linked by autolinking.
+- `expo-file-system` 57.0.7, to delete the shrunk copy after upload. It
+  already came with `expo`, so nothing new in the build.
+- The first `expo install expo-file-system` printed a spawn error;
+  running it again finished cleanly. `npm ls` shows one copy of each.
+
+**Read the library's Android code** to answer what its README doesn't:
+- **Output:** H.264 in an MP4, then rewritten with its index at the
+  front ("streamable"), so a player can start before the download ends.
+- **Rotation:** for a portrait recording it swaps width and height and
+  applies the rotation, so the shape should stay right. To check on the
+  phone.
+- **Audio** is copied as it is, not re-encoded. (An unusual sample rate
+  would be dropped; phones record 44.1 or 48 kHz, which are fine.)
+- **Frame rate** kept up to 60.
+- **Output file:** one `.mp4` in the app's cache folder. The library's
+  `clearCache()` empties a whole folder, too broad, so the app deletes
+  just that file.
+- **It needs a `file://` path.** The gallery grid and the camera both
+  give one on Android.
+- **Importing it on web throws** (it builds its native object at
+  import), so it's loaded with `import()` only on the phone, like
+  `expo-notifications` in `push.ts`.
+
+**The code:**
+- `lib/mediaUtils.ts`: `uploadVideoFile()` shrinks (longest edge 1280,
+  2 Mbit/s, `preserveMetadata: false`, a progress event every 5%),
+  uploads, then deletes the copy. If shrinking fails it uploads the
+  original, or says "This video is over 25 MB and couldn't be made
+  smaller" when it's over the limit. `videoStatusLine()` formats the
+  progress line.
+- `lib/media.ts` (`uploadPostMedia`, now with an options object) and
+  `lib/stories.ts` (`createStory`) use it.
+- The composers show "Preparing clip… 40%" (clip tab), "Preparing
+  video… 40%" or "Preparing 2 of 3… 40%" (post tab), and "Preparing
+  video… 40%" (story), then their usual "Uploading…".
+- `constants/limits.ts`: `MAX_VIDEO_BYTES` and the message; the
+  `MAX_CLIP_SECONDS` comment no longer says there's no compression.
+- **No server change:** no migration, policy or function. Who can see a
+  file is still `media_access()`.
+- Typecheck, lint and the compiler check (127 components, 0 skipped)
+  pass.
+
+**Problems on the way:**
+- **Metro was stale after the installs:** it said `expo-file-system`'s
+  `src/index.ts` didn't exist (it does) and a web bundle request hung.
+  Stopped it (its `node` process outlived the task again, gotcha 4,
+  ended by hand).
+- **No `android/` folder,** so `expo prebuild --platform android`
+  first, then Gradle directly (gotcha 12's route).
+- **The build's `JAVA_HOME`:** the runbook's Android Studio path doesn't
+  exist on this laptop, and your user `JAVA_HOME` now points at JDK 8
+  (Eclipse Adoptium), not the JDK 21 set up on 2026-11-24. Something
+  changed it. The build uses JDK 21 for its own session only.
 
 ### What's next
-- **Optional:** on production, open the "Test" Room and check a clip
-  autoplays.
-- **Then:** compression (needs its own plan: a native library and a new
-  dev client), or the put-off sign-up check.
+- **You:** sign in on the A14 again (push re-registers).
+- **Test on the A14:** a 60 s clip, a story video, a multi-item post;
+  size before and after, time, quality, portrait shape, feed autoplay.
+- **Your answers:** the image-variants item; starting part A; recording
+  the 5–6 → 15–20 shape. Decide on a personal or organisation account
+  soon (the D-U-N-S number can take 30 days).
+- Commit and push when you say.
 
 ---
 

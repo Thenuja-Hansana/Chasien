@@ -82,7 +82,7 @@ export default function Friends() {
               style={styles.row}
               onPress={() => router.push({ pathname: '/u/[userId]', params: { userId: friend.id } })}
             >
-              <Avatar gradient={friend.id} letter={friend.name.charAt(0).toUpperCase()} size={48} />
+              <Avatar gradient={friend.id} photoPath={friend.avatarPath} letter={friend.name.charAt(0).toUpperCase()} size={48} />
               <View style={styles.rowContent}>
                 <Text style={styles.rowName} numberOfLines={1}>
                   {friend.name}

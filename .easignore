@@ -1,0 +1,59 @@
+# What EAS Build leaves out when it uploads the project (mobile/eas.json).
+# While this file exists, eas-cli uses it instead of every .gitignore, so
+# it has to repeat them: when a .gitignore changes, change this too.
+#
+# Why it exists: on Windows, eas-cli 27 doesn't apply a .gitignore that
+# sits in a subfolder (it compares "mobile/" with "mobile\..."). Without
+# this file it uploaded mobile/android, about 3 GB of native build output.
+# Rules here are relative to the repo root. See decision-log, 2026-12-03.
+
+# From .gitignore (secrets first: none of these may leave the laptop)
+.env
+.env.local
+.env.*.local
+.env*.local
+.env.hosted
+.env.keys
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+.claude
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+
+# From mobile/.gitignore
+node_modules
+mobile/.expo
+mobile/dist
+mobile/web-build
+mobile/expo-env.d.ts
+mobile/.kotlin
+mobile/ios
+mobile/android
+*.orig.*
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.tsbuildinfo
+
+# From supabase/.gitignore
+supabase/.branches
+supabase/.temp
+
+# From app_reference/.gitignore
+app_reference/logs
+app_reference/dist
+app_reference/dist-ssr
+app_reference/*.local
+*.log
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

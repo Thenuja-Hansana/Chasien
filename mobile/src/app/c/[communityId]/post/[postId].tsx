@@ -381,6 +381,7 @@ export default function PostDetail() {
               >
                 <Avatar
                   gradient={post.authorId ?? 'mara'}
+                  photoPath={post.authorAvatarPath}
                   letter={post.authorName.charAt(0).toUpperCase() || '?'}
                   size={34}
                 />
@@ -613,6 +614,7 @@ function CommentRow({
       >
         <Avatar
           gradient={comment.authorId ?? 'mara'}
+          photoPath={comment.authorAvatarPath}
           letter={comment.authorName.charAt(0).toUpperCase() || '?'}
           size={isReply ? 28 : 32}
         />

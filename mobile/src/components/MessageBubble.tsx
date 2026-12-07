@@ -115,7 +115,7 @@ export default function MessageBubble({
 
   return (
     <View style={styles.theirsWrap}>
-      <Avatar gradient={message.author_id ?? 'mara'} letter={(message.author?.name ?? '?').charAt(0)} size={28} />
+      <Avatar gradient={message.author_id ?? 'mara'} photoPath={message.author?.avatar_url} letter={(message.author?.name ?? '?').charAt(0)} size={28} />
       <View style={styles.theirsContent}>
         <Pressable onPress={onPress} onLongPress={onLongPress ?? (() => onReact('❤️'))}>
           {imageUrl ? (

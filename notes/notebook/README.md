@@ -61,7 +61,7 @@ Each one followed through screen → `lib/` → database.
 
 ## Already in the repo, for later
 
-- `docs/phase/phase00.md` … `phase10.md`: one detailed write-up per
+- `docs/phase/phase00.md` … `phase11.md`: one detailed write-up per
   phase, including what was tested. Good extra reading once a session
   has covered that area.
 - `notes/my-notes.md`: your own overview of the codebase.

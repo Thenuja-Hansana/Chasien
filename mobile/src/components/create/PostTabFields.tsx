@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import ConfirmModal from '@/components/ConfirmModal';
 import ReviewDetails from '@/components/create/ReviewDetails';
 import Icon from '@/components/Icon';
 import PostMediaCarousel, { FEED_MEDIA_MAX_HEIGHT_FRACTION, type CarouselMediaItem } from '@/components/PostMediaCarousel';
 import { Fonts, Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import type { PickedMedia } from '@/lib/media';
 import { feedShapeAspectRatio, type FeedShape } from '@/lib/mediaUtils';
 import type { TaggedPerson } from '@/lib/posts';
@@ -36,15 +38,22 @@ function toCarouselItem(media: PickedMedia, shape: FeedShape): CarouselMediaItem
  *
  * Only ever rendered once `media` is non-empty (create-post.tsx flips back
  * to the 'pick' phase, MediaGridPicker, whenever it would otherwise go
- * empty). Adding more media is the header's back arrow, back to the picker.
+ * empty). "Add more" under the media goes back to the camera and gallery
+ * with everything kept, as the header's back arrow does; it's there
+ * because a photo just taken lands here, and the next shot has to be
+ * findable (Thenuja, 2026-12-07).
  */
 export default function PostTabFields({
   text,
   onChangeText,
   media,
   shape,
+  initialIndex,
   onRemoveMedia,
   onEditPhoto,
+  onAddMore,
+  canAddMore,
+  onVideoNaturalSize,
   tags,
   onOpenTags,
   location,
@@ -56,8 +65,15 @@ export default function PostTabFields({
   onChangeText: (v: string) => void;
   media: PickedMedia[];
   shape: FeedShape;
+  /** The slide to open on: the shot just taken, or the first. Read once, when the screen opens. */
+  initialIndex: number;
   onRemoveMedia: (index: number) => void;
   onEditPhoto: (index: number) => void;
+  onAddMore: () => void;
+  /** False once the post is at its item limit. */
+  canAddMore: boolean;
+  /** The first slide's raw video track size, for a recording that came without a size (see create-post.tsx). */
+  onVideoNaturalSize: (width: number, height: number) => void;
   tags: TaggedPerson[];
   onOpenTags: () => void;
   /** '' when none is set. */
@@ -66,9 +82,16 @@ export default function PostTabFields({
   onClearLocation: () => void;
   submitting: boolean;
 }) {
+  const colors = useTheme();
   const carouselMedia = useMemo(() => media.map((item) => toCarouselItem(item, shape)), [media, shape]);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(initialIndex);
   const currentIndex = Math.min(activeIndex, media.length - 1);
+  // The item waiting on "Remove this …?". Removing used to happen on the
+  // first tap of a small ×, and a photo taken with the in-app camera exists
+  // nowhere else, so it was gone (Thenuja, 2026-12-07).
+  const [removingIndex, setRemovingIndex] = useState<number | null>(null);
+  const removing = removingIndex !== null ? media[removingIndex] : undefined;
+  const removingNoun = removing?.kind === 'video' ? 'video' : 'photo';
 
   return (
     <View style={styles.wrap}>
@@ -76,20 +99,22 @@ export default function PostTabFields({
         <PostMediaCarousel
           media={carouselMedia}
           maxHeightFraction={FEED_MEDIA_MAX_HEIGHT_FRACTION}
+          initialIndex={initialIndex}
           onActiveIndexChange={setActiveIndex}
+          onVideoNaturalSize={onVideoNaturalSize}
           clipFill={media.length === 1 && media[0].kind === 'video'}
           videoControls={!(media.length === 1 && media[0].kind === 'video')}
         />
         {media.length > 0 && (
           <Pressable
             style={styles.remove}
-            onPress={() => onRemoveMedia(currentIndex)}
+            onPress={() => setRemovingIndex(currentIndex)}
             disabled={submitting}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={media.length > 1 ? `Remove item ${currentIndex + 1} of ${media.length}` : 'Remove'}
           >
-            <Icon name="close" size={14} color="#ffffff" />
+            <Icon name="trash" size={15} color="#ffffff" strokeWidth={2.25} />
           </Pressable>
         )}
         {/* Photos only — the app has no way to process video. */}
@@ -108,6 +133,19 @@ export default function PostTabFields({
         )}
       </View>
 
+      {canAddMore && (
+        <Pressable
+          style={[styles.addMore, { borderColor: colors.divider }]}
+          onPress={onAddMore}
+          disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Add more photos or videos"
+        >
+          <Icon name="plus" size={18} color={colors.accent.DEFAULT} />
+          <Text style={[styles.addMoreText, { color: colors.accent[300] }]}>Add more</Text>
+        </Pressable>
+      )}
+
       <ReviewDetails
         text={text}
         onChangeText={onChangeText}
@@ -117,6 +155,24 @@ export default function PostTabFields({
         onOpenLocation={onOpenLocation}
         onClearLocation={onClearLocation}
         submitting={submitting}
+      />
+
+      <ConfirmModal
+        visible={removing !== undefined}
+        title={`Remove this ${removingNoun}?`}
+        body={
+          // A gallery item has an assetId; anything else was taken with the
+          // in-app camera, which saves only to this draft.
+          removing?.assetId
+            ? `It comes out of this post. It stays in your gallery.`
+            : `You took this ${removingNoun} in Chasien, so it isn't saved anywhere else. Removing it deletes it.`
+        }
+        confirmLabel="Remove"
+        onCancel={() => setRemovingIndex(null)}
+        onConfirm={() => {
+          if (removingIndex !== null) onRemoveMedia(removingIndex);
+          setRemovingIndex(null);
+        }}
       />
     </View>
   );
@@ -155,5 +211,21 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyBold,
     fontSize: 12,
     color: '#ffffff',
+  },
+  // Themed colours are set inline (useTheme); the same dashed outline as
+  // New Story's pick buttons.
+  addMore: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing[2],
+    height: 44,
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+  },
+  addMoreText: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 13.5,
   },
 });

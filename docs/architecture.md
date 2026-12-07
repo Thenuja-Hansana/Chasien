@@ -111,9 +111,19 @@ user load, real revenue) to spend money.
   someone you'd blocked. SELECT on the table is granted by column now,
   and `get_profile(user)` returns the whole profile with those three
   blanked when there's a block in either direction. In the app that's
-  `fetchProfile()`; embeds of `profiles` ask for handle and name and are
-  unaffected. A new profile field is hidden by default: it has to be
-  added to the table's SELECT grant or to `get_profile()` on purpose.
+  `fetchProfile()`; embeds of `profiles` ask for handle, name and
+  `avatar_url`, which are unaffected. A new profile field is hidden by
+  default: it has to be added to the table's SELECT grant or to
+  `get_profile()` on purpose.
+- **A person's photo shows wherever they appear** (since 2026-12-07):
+  posts, clips, stories, comments, likes, tags, chat, DMs,
+  notifications, search, friends, blocked, the preview card. Each query
+  that reads a name reads `avatar_url` (a storage path) with it, and
+  `<Avatar photoPath>` signs it through `lib/avatars.ts`, one shared
+  cache that signs every avatar on screen in one request and reuses each
+  URL for 45 minutes. `search_profiles()` and `my_inbox` return the path
+  too (20261207100000). Nothing copies the photo onto content, and every
+  upload gets a new path, so a changed photo shows everywhere at once.
 - **Reports go to app admins, who sit above every Room** (since
   2026-09-22). `app_admins` is written only with the service role; clients
   can't even read it, and `current_user_is_app_admin()` answers only about
@@ -257,8 +267,15 @@ database and about 1 GB of files. Nothing was limited before.
   policy writes is lost.
 - **Clips are 60 seconds at most**, in the app: the camera stops, and a
   longer gallery video is shown dimmed and can't be picked. The server
-  can't see duration; the 25 MB limit is its half. There is no video
-  compression in the app.
+  can't see duration; the 25 MB limit is its half.
+- **Every video is shrunk on the phone before upload** (since
+  2026-12-03): 720p (longest edge 1280) at about 2 Mbit/s, H.264 in an
+  MP4 with its index at the front, location and date dropped. So 60
+  seconds is about 15 MB; short phone clips measured 1.47 and 0.96 MB.
+  `uploadVideoFile()` in `lib/mediaUtils.ts` (react-native-compressor),
+  used by posts and stories. If shrinking fails, the original goes up
+  when it's 25 MB or less, and the person is told otherwise. The server's
+  25 MB limit stays, because a modified app can skip the shrinking.
 - **Things that would otherwise pile up are deleted on a schedule**
   (`pg_cron`):
   - expired stories, hourly (Phase 7)
@@ -383,14 +400,15 @@ Google's $25.
   before strangers can watch clips, not after.
 - **Clips, not photos, fill both file limits** (2026-11-24).
   - Photos are shrunk before upload and cached on the phone by file path.
-  - Clips are uploaded as recorded, up to 25 MB (Phase 10's test clip
-    was about 12 MB).
-  - Clips are played with no disk cache, so every view and every loop
-    downloads them again.
-  - So 1 GB of files holds about 2,500 photos but only about 80 clips,
-    and 5 GB of downloads is about 400 clip views.
-  - Compressing clips before upload and caching them when played are
-    APK Beta Phase items (roadmap; decision-log, 2026-11-24).
+  - Until 2026-12-03 clips went up as recorded, up to 25 MB (Phase 10's
+    test clip was about 12 MB), so 1 GB held about 80 of them.
+  - **Now they're shrunk** (Limits, above): about 15 MB for a full
+    minute, 1–2 MB for a short clip.
+  - **And cached on the phone** (since 2026-12-02): a clip downloads once
+    per phone, not on every view and loop (`useCaching`, a 48-hour read
+    URL; Media in CLAUDE.md).
+  - Files are on R2 (free downloads) since 2026-12-02, so storage, not
+    downloads, is the limit that's left.
 - **Realtime concurrent connections** (~200 on Supabase free tier) — fine
   for dev + friends/beta, will need attention before any real growth.
 - Supabase free project **pauses after 7 days fully idle** — a non-issue

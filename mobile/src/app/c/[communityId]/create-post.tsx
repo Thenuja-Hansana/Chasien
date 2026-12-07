@@ -20,7 +20,15 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage } from '@/lib/errors';
 import { deletePostMedia, MAX_POST_MEDIA_ITEMS, uploadPostMedia, type PickedMedia } from '@/lib/media';
-import { clipShape, closestFeedShape, isUneditedPhoto, renderPhotoEditPreview, type FeedShape, type PhotoEdit } from '@/lib/mediaUtils';
+import {
+  clipShape,
+  closestFeedShape,
+  isUneditedPhoto,
+  renderPhotoEditPreview,
+  videoStatusLine,
+  type FeedShape,
+  type PhotoEdit,
+} from '@/lib/mediaUtils';
 import { createEventPost, createPost, type TaggedPerson } from '@/lib/posts';
 import { fetchRoomBySlug, type Room } from '@/lib/rooms';
 
@@ -97,6 +105,9 @@ export default function CreatePost() {
   const [postTags, setPostTags] = useState<TaggedPerson[]>([]);
   const [tagSheetOpen, setTagSheetOpen] = useState(false);
   const [postMedia, setPostMedia] = useState<PickedMedia[]>([]);
+  // Which slide the review screen opens on: a camera shot just taken (the
+  // last item), otherwise the first.
+  const [postReviewIndex, setPostReviewIndex] = useState(0);
   const [postGridCount, setPostGridCount] = useState(0);
   const postPickerRef = useRef<MediaGridPickerHandle>(null);
   // Every photo in a post shares one shape. null until someone picks one in
@@ -281,6 +292,19 @@ export default function CreatePost() {
     });
   }
 
+  // A video recorded with the Post tab's camera comes without a size, as a
+  // Clip tab recording does (handleClipVideoSize, below, has the reasoning):
+  // the first slide's track size, long side as the height, because the app
+  // is portrait-only. Only the first slide reports a size, and only a lone
+  // video's aspect is ever used (it shows in the feed as a clip); a
+  // recording further along a post letterboxes and needs none.
+  function handlePostVideoSize(width: number, height: number) {
+    const first = postMedia[0];
+    if (first?.kind !== 'video' || first.assetId || (first.width && first.height) || width <= 0 || height <= 0) return;
+    const sized = { ...first, width: Math.min(width, height), height: Math.max(width, height) };
+    setPostMedia((prev) => (prev[0] === first ? [sized, ...prev.slice(1)] : prev));
+  }
+
   function openPhotoEditor(index: number) {
     setPhotoEditorError(null);
     setEditingPhotoIndex(index);
@@ -380,8 +404,15 @@ export default function CreatePost() {
         const uploadedPaths: string[] = [];
         const publishPost = async () => {
           for (let i = 0; i < postMedia.length; i++) {
-            setStatusLine(postMedia.length > 1 ? `Uploading ${i + 1} of ${postMedia.length}…` : 'Uploading…');
-            uploadedPaths.push(await uploadPostMedia(postMedia[i], room.id, userId, postShape));
+            const uploadingLine = postMedia.length > 1 ? `Uploading ${i + 1} of ${postMedia.length}…` : 'Uploading…';
+            const preparingLine = postMedia.length > 1 ? `Preparing ${i + 1} of ${postMedia.length}` : 'Preparing video';
+            setStatusLine(uploadingLine);
+            uploadedPaths.push(
+              await uploadPostMedia(postMedia[i], room.id, userId, {
+                shape: postShape,
+                onVideoStatus: (status) => setStatusLine(videoStatusLine(status, preparingLine, uploadingLine)),
+              }),
+            );
           }
           setStatusLine('Posting…');
           await createPost({
@@ -410,7 +441,9 @@ export default function CreatePost() {
       } else if (activeTab === 'clip') {
         if (!clipMedia) return;
         setStatusLine('Uploading…');
-        const path = await uploadPostMedia(clipMedia, room.id, userId);
+        const path = await uploadPostMedia(clipMedia, room.id, userId, {
+          onVideoStatus: (status) => setStatusLine(videoStatusLine(status, 'Preparing clip', 'Uploading…')),
+        });
         const publishClip = async () => {
           setStatusLine('Posting…');
           await createPost({
@@ -544,13 +577,15 @@ export default function CreatePost() {
                 stagedMedia={postMedia}
                 maxSelectable={MAX_POST_MEDIA_ITEMS}
                 onSelectionChange={setPostGridCount}
-                onConfirm={(items) => {
+                onConfirm={(items, tookShot) => {
                   // The grid hands back the post's complete list, so this
                   // replaces rather than appends — appending is what used to
                   // put a re-ticked photo in the post twice.
                   setPostMedia(items);
                   setPostGridCount(0);
                   if (items.length > 0) {
+                    // A camera shot is last in the list; review opens on it.
+                    setPostReviewIndex(tookShot ? items.length - 1 : 0);
                     setPostPhase('review');
                   } else {
                     setPostShapeChoice(null);
@@ -584,8 +619,12 @@ export default function CreatePost() {
                 onChangeText={setPostText}
                 media={postMedia}
                 shape={postShape}
+                initialIndex={postReviewIndex}
                 onRemoveMedia={removePostMediaAt}
                 onEditPhoto={openPhotoEditor}
+                onAddMore={() => setPostPhase('pick')}
+                canAddMore={postMedia.length < MAX_POST_MEDIA_ITEMS}
+                onVideoNaturalSize={handlePostVideoSize}
                 tags={postTags}
                 onOpenTags={() => setTagSheetOpen(true)}
                 location={postLocation}

@@ -232,7 +232,7 @@ export default function Notifications() {
             return (
               <Pressable style={[styles.row, !n.read_at && styles.rowUnread]} onPress={() => openNotification(n)}>
                 {n.actor_id ? (
-                  <Avatar gradient={n.actor_id} letter={n.actorName.charAt(0).toUpperCase()} size={42} />
+                  <Avatar gradient={n.actor_id} photoPath={n.actorAvatarPath} letter={n.actorName.charAt(0).toUpperCase()} size={42} />
                 ) : (
                   <View style={styles.systemIcon}>
                     <Icon name="bell" size={18} color={colors.accent[300]} />

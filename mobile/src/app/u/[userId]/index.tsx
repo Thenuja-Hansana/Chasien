@@ -435,9 +435,15 @@ export default function ProfileScreen() {
                               cachePolicy="memory-disk"
                               transition={150}
                             />
+                          ) : post.hasPoll ? (
+                            // The app's own grey icon, not a "📊" (2026-12-07).
+                            <View style={styles.postThumbPoll}>
+                              <Icon name="chartLine" size={18} color={colors.neutral[500]} />
+                              <Text style={styles.postThumbText}>Poll</Text>
+                            </View>
                           ) : (
                             <Text style={styles.postThumbText} numberOfLines={5}>
-                              {post.hasPoll ? '📊 Poll' : (post.text ?? '')}
+                              {post.text ?? ''}
                             </Text>
                           )}
                         </Pressable>
@@ -791,5 +797,9 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 11.5,
     color: colors.neutral[400],
     textAlign: 'center',
+  },
+  postThumbPoll: {
+    alignItems: 'center',
+    gap: 4,
   },
 });

@@ -1,4 +1,12 @@
-import { compressImageForUpload, mediaKindFromPath, randomId, signBucketUrls, uploadBase64, uploadLocalFile } from '@/lib/mediaUtils';
+import {
+  compressImageForUpload,
+  mediaKindFromPath,
+  randomId,
+  signBucketUrls,
+  uploadBase64,
+  uploadVideoFile,
+  type VideoUploadStatus,
+} from '@/lib/mediaUtils';
 import { supabase } from '@/lib/supabase';
 import type { PickedMedia } from '@/lib/media';
 
@@ -34,6 +42,8 @@ export type Story = {
   created_at: string;
   authorHandle: string;
   authorName: string;
+  /** The author's profile photo, a storage path for <Avatar photoPath> (lib/avatars.ts). Null for none. */
+  authorAvatarPath: string | null;
 };
 
 type StoryRow = {
@@ -43,14 +53,14 @@ type StoryRow = {
   media_url: string;
   caption: string | null;
   created_at: string;
-  profiles: { handle: string; name: string } | null;
+  profiles: { handle: string; name: string; avatar_url: string | null } | null;
 };
 
 /** Every active (non-expired, RLS already guarantees that) story in a Room, oldest first — matches the mock's flat sequential STORIES array. */
 export async function fetchActiveStories(roomId: string): Promise<Story[]> {
   const { data, error } = await supabase
     .from('stories')
-    .select('id, room_id, author_id, media_url, caption, created_at, profiles(handle, name)')
+    .select('id, room_id, author_id, media_url, caption, created_at, profiles(handle, name, avatar_url)')
     .eq('room_id', roomId)
     .order('created_at', { ascending: true });
   if (error) throw error;
@@ -65,10 +75,18 @@ export async function fetchActiveStories(roomId: string): Promise<Story[]> {
     created_at: row.created_at,
     authorHandle: row.profiles?.handle ?? '',
     authorName: row.profiles?.name ?? 'Someone',
+    authorAvatarPath: row.profiles?.avatar_url ?? null,
   }));
 }
 
-export async function createStory(roomId: string, userId: string, media: PickedMedia, caption: string | null): Promise<void> {
+/** A video is shrunk on the phone first (`uploadVideoFile()`), reporting its progress through `onVideoStatus`. */
+export async function createStory(
+  roomId: string,
+  userId: string,
+  media: PickedMedia,
+  caption: string | null,
+  onVideoStatus?: (status: VideoUploadStatus) => void,
+): Promise<void> {
   let path: string;
   if (media.kind === 'image') {
     const base64 = await compressImageForUpload(media, 'story');
@@ -76,7 +94,7 @@ export async function createStory(roomId: string, userId: string, media: PickedM
     await uploadBase64(BUCKET, path, base64, 'image/jpeg');
   } else {
     path = `${roomId}/${userId}/${randomId()}.mp4`;
-    await uploadLocalFile(BUCKET, path, media.uri, 'video/mp4');
+    await uploadVideoFile(BUCKET, path, media.uri, onVideoStatus);
   }
 
   const { error } = await supabase

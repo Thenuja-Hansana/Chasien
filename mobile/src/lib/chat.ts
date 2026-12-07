@@ -47,13 +47,38 @@ export type InboxRow = {
   channel_member_count: number | null;
   /** Room-channel only: the Room's own picture, a room-media storage path to sign (20260922100000_inbox_room_avatar.sql). Null for a DM, or a Room without one. */
   room_avatar_url: string | null;
+  /**
+   * DM only: each person's profile photo, a profile-media storage path
+   * (20261207100000_profile_photos_in_search_and_inbox.sql). Missing, not
+   * null, from a database without that migration, so read them through
+   * `otherAvatarPath`.
+   */
+  dm_user_a_avatar_url?: string | null;
+  dm_user_b_avatar_url?: string | null;
 };
 
 /** What the inbox row's kind-specific fields resolve to for display, from the current user's point of view. */
 export type InboxItem = InboxRow & {
   title: string;
   otherUserId: string | null;
+  /** DM only: the other person's profile photo path, for <Avatar photoPath>. Null for a Room chat or no photo. */
+  otherAvatarPath: string | null;
 };
+
+/**
+ * A chat row's last-message line: the text, or a small grey icon and a
+ * word for a photo or voice message. Shared by the Chats tab
+ * (app/chats/index.tsx) and a Room's chat list
+ * (app/c/[communityId]/chat/index.tsx), drawn by components/PreviewLine.tsx.
+ * Was "📷 Photo" / "🎤 Voice message" until 2026-12-07: colour emoji
+ * standing in for icons, out of place next to the app's own (Thenuja).
+ */
+export function messagePreview(item: InboxItem): { icon: 'camera' | 'mic' | null; text: string } {
+  if (item.last_message_text) return { icon: null, text: item.last_message_text };
+  if (item.last_message_image_url) return { icon: 'camera', text: 'Photo' };
+  if (item.last_message_voice_url) return { icon: 'mic', text: 'Voice message' };
+  return { icon: null, text: 'No messages yet' };
+}
 
 /** my_inbox (20260815003801_inbox_view.sql) does the "latest message per
  * conversation" aggregation in SQL — not expressible as a single
@@ -75,13 +100,14 @@ function toInboxItem(row: InboxRow, myUserId: string): InboxItem {
     // (this view's the same one the global Chats list reads) would look
     // identical to General and to each other.
     const title = row.is_default ? (row.room_name ?? 'Room') : `${row.room_name ?? 'Room'} · ${row.channel_name ?? 'Sub-group'}`;
-    return { ...row, title, otherUserId: null };
+    return { ...row, title, otherUserId: null, otherAvatarPath: null };
   }
   const otherIsA = row.dm_user_a !== myUserId;
   return {
     ...row,
     title: (otherIsA ? row.dm_user_a_name : row.dm_user_b_name) ?? 'Unknown',
     otherUserId: otherIsA ? row.dm_user_a : row.dm_user_b,
+    otherAvatarPath: (otherIsA ? row.dm_user_a_avatar_url : row.dm_user_b_avatar_url) ?? null,
   };
 }
 
@@ -103,13 +129,14 @@ export type Message = {
   created_at: string;
   edited_at: string | null;
   deleted_at: string | null;
-  author: { handle: string; name: string } | null;
+  /** `avatar_url` is a storage path for <Avatar photoPath> (lib/avatars.ts), null for no photo. */
+  author: { handle: string; name: string; avatar_url: string | null } | null;
   reactions: { emoji: string; user_id: string }[];
 };
 
 const MESSAGE_SELECT = `
   id, conversation_id, author_id, text, image_url, voice_url, reply_to_id, created_at, edited_at, deleted_at,
-  profiles!messages_author_id_fkey(handle, name),
+  profiles!messages_author_id_fkey(handle, name, avatar_url),
   message_reactions(emoji, user_id)
 ` as const;
 

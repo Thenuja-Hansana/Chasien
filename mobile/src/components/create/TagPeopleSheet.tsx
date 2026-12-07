@@ -159,7 +159,7 @@ export default function TagPeopleSheet({
                       accessibilityState={{ checked: selected, disabled }}
                       accessibilityLabel={`${item.name}, @${item.handle}`}
                     >
-                      <Avatar gradient={item.userId} letter={item.name.charAt(0).toUpperCase() || '?'} size={36} />
+                      <Avatar gradient={item.userId} photoPath={item.avatarPath} letter={item.name.charAt(0).toUpperCase() || '?'} size={36} />
                       <View style={styles.rowText}>
                         <Text style={styles.name} numberOfLines={1}>
                           {item.name}

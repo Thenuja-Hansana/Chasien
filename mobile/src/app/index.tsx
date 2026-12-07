@@ -7,6 +7,7 @@ import Avatar from '@/components/Avatar';
 import EmptyState from '@/components/EmptyState';
 import Icon from '@/components/Icon';
 import LoadError from '@/components/LoadError';
+import PreviewLine from '@/components/PreviewLine';
 import Skeleton from '@/components/Skeleton';
 import TabBar from '@/components/TabBar';
 import { Fonts, MaxContentWidth, Radius, Spacing, type ThemeColors } from '@/constants/theme';
@@ -255,9 +256,19 @@ function RoomRow({
           {preview && <Text style={styles.roomTime}>{formatRoomTimestamp(preview.createdAt)}</Text>}
         </View>
         <View style={styles.roomRowLine}>
-          <Text style={styles.roomPreview} numberOfLines={1}>
-            {preview ? `${preview.authorName}: ${preview.summary}` : preview === null ? 'No posts yet' : ''}
-          </Text>
+          {preview ? (
+            <PreviewLine
+              prefix={`${preview.authorName}: `}
+              icon={preview.icon}
+              text={preview.summary}
+              textStyle={styles.roomPreviewText}
+              style={styles.roomPreview}
+            />
+          ) : (
+            <Text style={styles.roomPreview} numberOfLines={1}>
+              {preview === null ? 'No posts yet' : ''}
+            </Text>
+          )}
           {unreadCount > 0 && (
             <View style={styles.unreadBadge}>
               <Text style={styles.unreadBadgeText}>{unreadCount}</Text>
@@ -383,6 +394,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   roomPreview: {
     flex: 1,
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: colors.neutral[400],
+  },
+  // The same text inside a PreviewLine, which takes roomPreview's flex.
+  roomPreviewText: {
     fontFamily: Fonts.body,
     fontSize: 13,
     color: colors.neutral[400],

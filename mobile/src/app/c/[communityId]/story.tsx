@@ -293,7 +293,7 @@ export default function StoryViewer() {
         </View>
 
         <View style={styles.headerRow}>
-          <Avatar gradient={story.author_id ?? 'mara'} letter={story.authorName.charAt(0).toUpperCase()} size={36} ring />
+          <Avatar gradient={story.author_id ?? 'mara'} photoPath={story.authorAvatarPath} letter={story.authorName.charAt(0).toUpperCase()} size={36} ring />
           <View style={styles.headerText}>
             <Text style={styles.authorName}>{story.authorHandle || story.authorName}</Text>
             <Text style={styles.headerMeta}>

@@ -259,7 +259,7 @@ function ClipSlide({
 
       <View style={[styles.caption, { bottom: insets.bottom + Spacing[6] }]} pointerEvents="box-none">
         <View style={styles.authorRow}>
-          <Avatar gradient={post.authorId ?? 'mara'} letter={post.authorName.charAt(0).toUpperCase() || '?'} size={34} />
+          <Avatar gradient={post.authorId ?? 'mara'} photoPath={post.authorAvatarPath} letter={post.authorName.charAt(0).toUpperCase() || '?'} size={34} />
           <Text style={styles.authorName} numberOfLines={1}>
             {post.authorName}
           </Text>

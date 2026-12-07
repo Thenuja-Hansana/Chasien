@@ -211,11 +211,15 @@ function ResultRow({
         ? 'Verify'
         : 'Request'
     : membership.join_state === 'approved'
-      ? 'Open'
+      ? 'Joined'
       : membership.join_state === 'pending'
         ? 'Requested'
         : 'Invited';
-  const disabled = membership?.join_state === 'pending' || joining;
+  // Already in: a grey "Joined" that does nothing. It used to read "Open"
+  // and run the join action, so the server refused with "already a member"
+  // (Thenuja, 2026-12-07). The row itself still opens the Room.
+  const joined = membership?.join_state === 'approved';
+  const disabled = joined || membership?.join_state === 'pending' || joining;
 
   return (
     <Pressable
@@ -233,14 +237,19 @@ function ResultRow({
         </Text>
       </View>
       <Pressable
-        style={[styles.joinButton, (membership || joining) && styles.joinButtonSecondary]}
-        onPress={onJoin}
-        disabled={disabled}
+        style={[styles.joinButton, (membership || joining) && styles.joinButtonSecondary, joined && styles.joinButtonJoined]}
+        // Never `disabled`: a disabled Pressable lets the tap through to the
+        // card around it, which opens the Room. "Joined" and "Requested" should
+        // do nothing at all (Thenuja, 2026-12-07), so this one takes the tap
+        // and ignores it, and tells screen readers it is disabled.
+        onPress={disabled ? undefined : onJoin}
+        accessibilityRole="button"
+        accessibilityState={{ disabled }}
       >
         {joining ? (
           <ActivityIndicator size="small" color={colors.accent.DEFAULT} />
         ) : (
-          <Text style={[styles.joinButtonText, (membership || joining) && styles.joinButtonTextSecondary]}>
+          <Text style={[styles.joinButtonText, (membership || joining) && styles.joinButtonTextSecondary, joined && styles.joinButtonTextJoined]}>
             {buttonLabel}
           </Text>
         )}
@@ -256,7 +265,7 @@ function PersonRow({ person }: { person: ProfileSearchResult }) {
 
   return (
     <Pressable style={styles.row} onPress={() => openUserPreview(person.id)}>
-      <Avatar gradient={person.id} letter={person.name.charAt(0).toUpperCase() || '?'} size={44} />
+      <Avatar gradient={person.id} photoPath={person.avatar_url} letter={person.name.charAt(0).toUpperCase() || '?'} size={44} />
       <View style={styles.rowContent}>
         <Text style={styles.roomName}>{person.name}</Text>
         <Text style={styles.roomMeta}>@{person.handle}</Text>
@@ -379,5 +388,14 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   joinButtonTextSecondary: {
     color: colors.accent2[300],
+  },
+  // A grey pill: the card behind it is colors.surface, so a surface fill
+  // vanished and left only grey text (seen on the A14, 2026-12-07).
+  joinButtonJoined: {
+    backgroundColor: colors.divider,
+    borderColor: colors.divider,
+  },
+  joinButtonTextJoined: {
+    color: colors.neutral[500],
   },
 });

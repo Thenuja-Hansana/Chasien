@@ -34,14 +34,23 @@ export const Limits = {
 } as const;
 
 /**
- * The longest clip, in seconds, in a post or a story. Video is uploaded as
- * it was recorded (there is no compression module in the app), so length is
- * what keeps a file inside the bucket's 25 MB limit
- * (20261002140200_upload_limits.sql) and the project inside its free-tier
- * storage. The camera stops recording here; a longer video from the gallery
- * can't be picked.
+ * The longest clip, in seconds, in a post or a story. Every video is
+ * shrunk on the phone before upload (`uploadVideoFile()` in
+ * lib/mediaUtils.ts: 720p, about 2 Mbit/s), so 60 seconds comes to about
+ * 15 MB, inside MAX_VIDEO_BYTES. The camera stops recording here; a longer
+ * video from the gallery can't be picked.
  */
 export const MAX_CLIP_SECONDS = 60;
 
 /** Shown when a gallery video is over the limit. */
 export const CLIP_TOO_LONG_MESSAGE = `Clips can be up to ${MAX_CLIP_SECONDS} seconds long. Pick a shorter one.`;
+
+/**
+ * The most one post or story video may weigh, as the server enforces it
+ * (`authorize_media_upload()`, 20261202120000_media_gate.sql). Matters only
+ * when shrinking a video fails and the original goes up instead.
+ */
+export const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
+
+/** Shown when shrinking failed and the original is over MAX_VIDEO_BYTES. */
+export const VIDEO_TOO_BIG_MESSAGE = "This video is over 25 MB and couldn't be made smaller. Pick a shorter one.";

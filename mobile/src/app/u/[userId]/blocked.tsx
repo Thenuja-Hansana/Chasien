@@ -102,7 +102,7 @@ export default function Blocked() {
         <ScrollView contentContainerStyle={styles.list}>
           {blocked.map((person) => (
             <View key={person.id} style={styles.row}>
-              <Avatar gradient={person.id} letter={person.name.charAt(0).toUpperCase()} size={48} />
+              <Avatar gradient={person.id} photoPath={person.avatarPath} letter={person.name.charAt(0).toUpperCase()} size={48} />
               <View style={styles.rowContent}>
                 <Text style={styles.rowName} numberOfLines={1}>
                   {person.name}

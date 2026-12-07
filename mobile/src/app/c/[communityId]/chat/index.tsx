@@ -7,12 +7,13 @@ import Avatar from '@/components/Avatar';
 import EmptyState from '@/components/EmptyState';
 import Icon from '@/components/Icon';
 import LoadError from '@/components/LoadError';
+import PreviewLine from '@/components/PreviewLine';
 import Skeleton from '@/components/Skeleton';
 import { Fonts, MaxContentWidth, Radius, Spacing, Typography, type ThemeColors } from '@/constants/theme';
 import { useTabBarClearance } from '@/hooks/use-tab-bar-clearance';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
-import { fetchInbox, type InboxItem } from '@/lib/chat';
+import { fetchInbox, messagePreview, type InboxItem } from '@/lib/chat';
 import { errorMessage } from '@/lib/errors';
 import { useOnReconnect } from '@/lib/network';
 import { fetchMyMembership, fetchRoomBySlug, type Room } from '@/lib/rooms';
@@ -26,13 +27,6 @@ import {
 } from '@/lib/subgroups';
 
 const VISIBILITY_LABEL = { public: 'Public', request: 'Request to join', invite: 'Invite only' } as const;
-
-function previewFor(item: InboxItem) {
-  if (item.last_message_text) return item.last_message_text;
-  if (item.last_message_image_url) return '📷 Photo';
-  if (item.last_message_voice_url) return '🎤 Voice message';
-  return 'No messages yet';
-}
 
 /**
  * A Room's own chat space — WhatsApp Community-style: the Main chat
@@ -232,9 +226,13 @@ function ChatEntryRow({ label, item, conversationId }: { label: string; item: In
         <Text style={styles.rowTitle} numberOfLines={1}>
           {label}
         </Text>
-        <Text style={styles.rowPreview} numberOfLines={1}>
-          {item ? previewFor(item) : 'No messages yet'}
-        </Text>
+        {item ? (
+          <PreviewLine {...messagePreview(item)} textStyle={styles.rowPreview} />
+        ) : (
+          <Text style={styles.rowPreview} numberOfLines={1}>
+            No messages yet
+          </Text>
+        )}
       </View>
       {item && item.unread_count > 0 && (
         <View style={styles.unreadBadge}>

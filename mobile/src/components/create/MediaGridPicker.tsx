@@ -75,12 +75,88 @@ const CAMERA_MAX_HEIGHT_EXPANDED = 640;
 /** One shared empty default, so an omitted `stagedMedia` isn't a new array every render. */
 const NO_STAGED_MEDIA: PickedMedia[] = [];
 
+const PHOTO_FAILED_MESSAGE = "Couldn't take the photo. Try again.";
+const VIDEO_FAILED_MESSAGE = "Couldn't record the video. Try again.";
+
+/** Null when the camera fails. Outside the component, so its try/catch doesn't limit what the React Compiler can compile. */
+async function takePhoto(camera: CameraView): Promise<PickedMedia | null> {
+  try {
+    const photo = await camera.takePictureAsync({ quality: 1 });
+    if (!photo) return null;
+    return { kind: 'image', uri: photo.uri, width: photo.width, height: photo.height };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves when the recording stops: a second tap (stopRecording()), the
+ * clip limit, or the preview going away. Null when it fails, including a
+ * recording stopped before it produced anything.
+ */
+async function recordVideo(camera: CameraView): Promise<PickedMedia | null> {
+  try {
+    const video = await camera.recordAsync({ maxDuration: MAX_CLIP_SECONDS });
+    if (!video) return null;
+    return { kind: 'video', uri: video.uri };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The ticked gallery items, in tick order, as the post will hold them.
+ * Shared by "Next" and by a camera shot, which both hand the parent the
+ * post's complete list.
+ */
+async function resolveTicked(ids: string[], stagedMedia: PickedMedia[], assets: MediaLibrary.Asset[]): Promise<PickedMedia[]> {
+  const resolved: PickedMedia[] = [];
+  for (const id of ids) {
+    // Already in the post: keep that exact item, edits and all. Also
+    // covers a staged photo older than the grid's recent window,
+    // which wouldn't be in `assets` at all.
+    const staged = stagedMedia.find((item) => item.assetId === id);
+    if (staged) {
+      resolved.push(staged);
+      continue;
+    }
+    const asset = assets.find((a) => a.id === id);
+    if (!asset) continue;
+    // asset.uri (ph://, content://) isn't reliably readable by the
+    // compress/upload pipeline downstream — getAssetInfoAsync's
+    // localUri is the guaranteed-local file this app's existing
+    // PickedMedia consumers already expect. Android's own asset.uri
+    // is already a real file:// path from the same native query
+    // (confirmed by the Recents grid itself rendering straight from
+    // it), so skip the extra round trip there entirely — it would
+    // otherwise throw ("missing ACCESS_MEDIA_LOCATION permission")
+    // since getAssetInfoAsync unconditionally tries to read a
+    // photo's EXIF GPS data for any image asset, permission this
+    // app deliberately doesn't request (isAccessMediaLocationEnabled:
+    // false in app.json — this app has no use for photo location data).
+    const uri = Platform.OS === 'android' ? asset.uri : ((await MediaLibrary.getAssetInfoAsync(asset)).localUri ?? asset.uri);
+    // width/height for a video too: expo-media-library's asset size
+    // is rotation-corrected (unlike expo-video's track size), which
+    // the clip framing needs — see 20260917100000_clip_framing.sql.
+    resolved.push(
+      asset.mediaType === 'video'
+        ? { kind: 'video', uri, assetId: asset.id, width: asset.width, height: asset.height }
+        : { kind: 'image', uri, width: asset.width, height: asset.height, assetId: asset.id },
+    );
+  }
+  return resolved;
+}
+
 export type MediaGridPickerHandle = {
   confirm: () => Promise<void>;
 };
 
 type Props = {
-  /** 'post' allows any number of photos/videos; 'clip' is a single video only, and its shutter records instead of snapping a photo. */
+  /**
+   * 'post' allows any number of photos/videos, and its camera has a Photo |
+   * Video switch (2026-12-07); 'clip' is a single video only, and its
+   * shutter always records.
+   */
   mode: 'post' | 'clip';
   /**
    * Post only — what's already in the post when the author comes back to
@@ -95,9 +171,17 @@ type Props = {
    * Post mode: the post's complete media list, replacing what the parent had
    * (not an addition to it) — ticked gallery items in tick order, reusing
    * the staged object for any that were already in the post so their photo
-   * edits survive, then earlier camera shots, then new ones.
+   * edits survive, then earlier camera shots, then the new one.
+   *
+   * Called by "Next" (the parent's `confirm()`) and also straight after
+   * every camera shot, with `tookShot` true and the shot last in the list.
+   * Before 2026-12-07 a shot only went into a list nothing on screen
+   * showed, and turned "Next" on, so people couldn't tell the photo had
+   * been taken (Thenuja, testing the first standalone APK). Now the review
+   * screen shows it at once, Instagram-style, and "Add more" there comes
+   * back here.
    */
-  onConfirm: (media: PickedMedia[]) => void;
+  onConfirm: (media: PickedMedia[], tookShot: boolean) => void;
   /** How many items confirming now would give the post (post mode) or whether a clip is chosen (clip mode). */
   onSelectionChange: (count: number) => void;
 };
@@ -136,7 +220,6 @@ const MediaGridPicker = forwardRef<MediaGridPickerHandle, Props>(function MediaG
   const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>(() =>
     stagedMedia.flatMap((item) => (item.assetId ? [item.assetId] : [])),
   );
-  const [capturedItems, setCapturedItems] = useState<PickedMedia[]>([]);
   // Shown beside "Recents" after a tap on a video that's over the clip
   // limit, until the next tap on something that can be picked.
   const [clipTooLongNotice, setClipTooLongNotice] = useState(false);
@@ -144,11 +227,21 @@ const MediaGridPicker = forwardRef<MediaGridPickerHandle, Props>(function MediaG
   // they can't be shown or unticked here; they stay in the post and count
   // toward its limit. (Removable with the × on the review screen.)
   const stagedCaptures = stagedMedia.filter((item) => !item.assetId);
+  // The Post tab's Photo | Video switch. The Clip tab always records.
+  const [postCaptureMode, setPostCaptureMode] = useState<'picture' | 'video'>('picture');
+  const recordsVideo = mode === 'clip' || postCaptureMode === 'video';
   const [isRecording, setIsRecording] = useState(false);
   const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
+  // A failed shot says so on the camera, until the next press of the
+  // shutter. (Before 2026-12-07 a failure showed nothing at all.)
+  const [shotError, setShotError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [gridScrolled, setGridScrolled] = useState(false);
   const cameraRef = useRef<CameraView>(null);
+  // The grid can't change while a shot is being taken: the shot's own
+  // confirm below uses the selection as it was when the shutter was
+  // pressed.
+  const gridLocked = busy || isRecording || isCapturingPhoto;
 
   function handleGridScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
     const shouldCollapse = e.nativeEvent.contentOffset.y > CAMERA_COLLAPSE_SCROLL_THRESHOLD;
@@ -161,10 +254,12 @@ const MediaGridPicker = forwardRef<MediaGridPickerHandle, Props>(function MediaG
     if (cameraPermission && !cameraPermission.granted && cameraPermission.canAskAgain) requestCameraPermission();
   }, [cameraPermission, requestCameraPermission]);
 
+  // Asked only once the camera can record: on the Clip tab at once, on the
+  // Post tab when Video is chosen, so photo-only posting never asks.
   useEffect(() => {
-    if (mode !== 'clip') return;
+    if (!recordsVideo) return;
     if (micPermission && !micPermission.granted && micPermission.canAskAgain) requestMicPermission();
-  }, [mode, micPermission, requestMicPermission]);
+  }, [recordsVideo, micPermission, requestMicPermission]);
 
   useEffect(() => {
     if (libraryPermission && !libraryPermission.granted && libraryPermission.canAskAgain) requestLibraryPermission();
@@ -202,60 +297,55 @@ const MediaGridPicker = forwardRef<MediaGridPickerHandle, Props>(function MediaG
   }, [libraryPermission?.granted, mode]);
 
   useEffect(() => {
-    onSelectionChange(selectedAssetIds.length + stagedCaptures.length + capturedItems.length);
-  }, [selectedAssetIds.length, stagedCaptures.length, capturedItems.length, onSelectionChange]);
+    onSelectionChange(selectedAssetIds.length + stagedCaptures.length);
+  }, [selectedAssetIds.length, stagedCaptures.length, onSelectionChange]);
+
+  // A recording still running when the grid goes away (a tab switch, say)
+  // stops with the preview and resolves afterwards. That late result is
+  // dropped rather than sent to a screen that's moved on.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useImperativeHandle(
     ref,
     () => ({
       confirm: async () => {
+        // "Next" during a recording stops it; the recording's own confirm
+        // (handleShutterPress) then goes to review with the video in it.
+        if (isRecording) {
+          cameraRef.current?.stopRecording();
+          return;
+        }
         setBusy(true);
         // A nested function with promise .finally() rather than try/finally,
         // which the React Compiler can't compile; a failure still rejects
         // onward to the caller, as before.
-        const resolveSelection = async () => {
-          const resolved: PickedMedia[] = [];
-          for (const id of selectedAssetIds) {
-            // Already in the post: keep that exact item, edits and all. Also
-            // covers a staged photo older than the grid's recent window,
-            // which wouldn't be in `assets` at all.
-            const staged = stagedMedia.find((item) => item.assetId === id);
-            if (staged) {
-              resolved.push(staged);
-              continue;
-            }
-            const asset = assets.find((a) => a.id === id);
-            if (!asset) continue;
-            // asset.uri (ph://, content://) isn't reliably readable by the
-            // compress/upload pipeline downstream — getAssetInfoAsync's
-            // localUri is the guaranteed-local file this app's existing
-            // PickedMedia consumers already expect. Android's own asset.uri
-            // is already a real file:// path from the same native query
-            // (confirmed by the Recents grid itself rendering straight from
-            // it), so skip the extra round trip there entirely — it would
-            // otherwise throw ("missing ACCESS_MEDIA_LOCATION permission")
-            // since getAssetInfoAsync unconditionally tries to read a
-            // photo's EXIF GPS data for any image asset, permission this
-            // app deliberately doesn't request (isAccessMediaLocationEnabled:
-            // false in app.json — this app has no use for photo location data).
-            const uri =
-              Platform.OS === 'android' ? asset.uri : ((await MediaLibrary.getAssetInfoAsync(asset)).localUri ?? asset.uri);
-            // width/height for a video too: expo-media-library's asset size
-            // is rotation-corrected (unlike expo-video's track size), which
-            // the clip framing needs — see 20260917100000_clip_framing.sql.
-            resolved.push(
-              asset.mediaType === 'video'
-                ? { kind: 'video', uri, assetId: asset.id, width: asset.width, height: asset.height }
-                : { kind: 'image', uri, width: asset.width, height: asset.height, assetId: asset.id },
-            );
-          }
-          onConfirm([...resolved, ...stagedCaptures, ...capturedItems]);
+        const confirmTicked = async () => {
+          const ticked = await resolveTicked(selectedAssetIds, stagedMedia, assets);
+          onConfirm([...ticked, ...stagedCaptures], false);
         };
-        await resolveSelection().finally(() => setBusy(false));
+        await confirmTicked().finally(() => setBusy(false));
       },
     }),
-    [selectedAssetIds, stagedMedia, stagedCaptures, assets, capturedItems, onConfirm],
+    [isRecording, selectedAssetIds, stagedMedia, stagedCaptures, assets, onConfirm],
   );
+
+  // A shot goes straight to the review screen, last in the post (see
+  // `onConfirm`). The selection is the one from when the shutter was
+  // pressed; the grid is locked until now (`gridLocked`), so it's current.
+  async function confirmWithShot(shot: PickedMedia) {
+    setBusy(true);
+    const confirmAll = async () => {
+      const ticked = await resolveTicked(selectedAssetIds, stagedMedia, assets);
+      onConfirm([...ticked, ...stagedCaptures, shot], true);
+    };
+    await confirmAll().finally(() => setBusy(false));
+  }
 
   function toggleAsset(id: string, isVideo: boolean, tooLong: boolean) {
     // A video over the clip limit can't be picked, in either mode. The tile
@@ -267,54 +357,61 @@ const MediaGridPicker = forwardRef<MediaGridPickerHandle, Props>(function MediaG
     setClipTooLongNotice(false);
     if (mode === 'clip') {
       if (!isVideo) return;
-      setCapturedItems([]);
       setSelectedAssetIds((prev) => (prev[0] === id ? [] : [id]));
       return;
     }
     setSelectedAssetIds((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length + stagedCaptures.length + capturedItems.length >= maxSelectable) return prev;
+      if (prev.length + stagedCaptures.length >= maxSelectable) return prev;
       return [...prev, id];
     });
   }
 
   async function handleShutterPress() {
-    if (!cameraRef.current || busy) return;
+    const camera = cameraRef.current;
+    if (!camera || busy || isCapturingPhoto) return;
+    setShotError(null);
 
-    if (mode === 'post') {
-      if (isCapturingPhoto || selectedAssetIds.length + stagedCaptures.length + capturedItems.length >= maxSelectable) return;
-      setIsCapturingPhoto(true);
-      // No `finally`: the React Compiler skips a component that has one, and
-      // the catch swallows every error, so this is equivalent.
-      try {
-        const photo = await cameraRef.current.takePictureAsync({ quality: 1 });
-        if (photo) setCapturedItems((prev) => [...prev, { kind: 'image', uri: photo.uri, width: photo.width, height: photo.height }]);
-      } catch {
-        // Camera hardware/permission failure — nothing added, user can retry.
-      }
-      setIsCapturingPhoto(false);
-      return;
-    }
-
-    // Clip mode: tap to start recording, tap again to stop. A press-and-
-    // hold gesture reads closer to Instagram's own, but Pressable can't
-    // cleanly tell "tap" from "hold-then-release" without its own timing
-    // hack — a toggle on the same shutter is unambiguous either way.
+    // Video: tap to start recording, tap again to stop. A press-and-hold
+    // gesture reads closer to Instagram's own, but Pressable can't cleanly
+    // tell "tap" from "hold-then-release" without its own timing hack — a
+    // toggle on the same shutter is unambiguous either way.
     if (isRecording) {
-      cameraRef.current.stopRecording();
+      camera.stopRecording();
       return;
     }
-    setSelectedAssetIds([]);
-    setIsRecording(true);
-    try {
-      // Stops by itself at the clip limit; the promise resolves with what
-      // was recorded up to then, exactly as it does on a second tap.
-      const video = await cameraRef.current.recordAsync({ maxDuration: MAX_CLIP_SECONDS });
-      if (video) setCapturedItems([{ kind: 'video', uri: video.uri }]);
-    } catch {
-      // Recording failure — capturedItems stays empty, user can retry.
+    if (mode === 'post' && selectedAssetIds.length + stagedCaptures.length >= maxSelectable) return;
+
+    if (!recordsVideo) {
+      setIsCapturingPhoto(true);
+      const photo = await takePhoto(camera);
+      if (!mountedRef.current) return;
+      setIsCapturingPhoto(false);
+      if (!photo) {
+        setShotError(PHOTO_FAILED_MESSAGE);
+        return;
+      }
+      await confirmWithShot(photo);
+      return;
     }
+
+    // A clip is one video, so recording one drops a ticked gallery clip.
+    if (mode === 'clip') setSelectedAssetIds([]);
+    setIsRecording(true);
+    // Stops by itself at the clip limit, resolving with what was recorded
+    // up to then, exactly as on a second tap.
+    const video = await recordVideo(camera);
+    if (!mountedRef.current) return;
     setIsRecording(false);
+    if (!video) {
+      setShotError(VIDEO_FAILED_MESSAGE);
+      return;
+    }
+    if (mode === 'clip') {
+      onConfirm([video], true);
+      return;
+    }
+    await confirmWithShot(video);
   }
 
   const showCamera = cameraPermission?.granted;
@@ -328,11 +425,21 @@ const MediaGridPicker = forwardRef<MediaGridPickerHandle, Props>(function MediaG
         <CameraSurface
           fullscreen={isFullscreen}
           mode={mode}
+          recordsVideo={recordsVideo}
+          postCaptureMode={postCaptureMode}
+          onPostCaptureModeChange={(next) => {
+            setShotError(null);
+            setPostCaptureMode(next);
+          }}
+          // Without the microphone, a video is recorded silent rather than
+          // failing (expo-camera needs the permission for sound).
+          mute={!micPermission?.granted}
           facing={facing}
           showCamera={!!showCamera}
           cameraAccessOff={cameraPermission?.canAskAgain === false}
           isRecording={isRecording}
           isCapturingPhoto={isCapturingPhoto}
+          shotError={shotError}
           busy={busy}
           cameraRef={cameraRef}
           colors={colors}
@@ -388,7 +495,7 @@ const MediaGridPicker = forwardRef<MediaGridPickerHandle, Props>(function MediaG
             <Pressable
               style={[styles.gridTile, { flex: 1 / numColumns }]}
               onPress={() => toggleAsset(item.id, isVideo, tooLong)}
-              disabled={busy}
+              disabled={gridLocked}
               accessibilityLabel={tooLong ? 'Video longer than the clip limit' : undefined}
             >
               <Image source={{ uri: item.uri }} style={[styles.gridImage, tooLong && styles.gridImageTooLong]} contentFit="cover" />
@@ -414,11 +521,17 @@ export default MediaGridPicker;
 type CameraSurfaceProps = {
   fullscreen: boolean;
   mode: 'post' | 'clip';
+  /** Whether the shutter records (the Clip tab, or the Post tab on Video). */
+  recordsVideo: boolean;
+  postCaptureMode: 'picture' | 'video';
+  onPostCaptureModeChange: (next: 'picture' | 'video') => void;
+  mute: boolean;
   facing: CameraType;
   showCamera: boolean;
   cameraAccessOff: boolean;
   isRecording: boolean;
   isCapturingPhoto: boolean;
+  shotError: string | null;
   busy: boolean;
   cameraRef: RefObject<CameraView | null>;
   colors: ThemeColors;
@@ -436,11 +549,16 @@ type CameraSurfaceProps = {
 function CameraSurface({
   fullscreen,
   mode,
+  recordsVideo,
+  postCaptureMode,
+  onPostCaptureModeChange,
+  mute,
   facing,
   showCamera,
   cameraAccessOff,
   isRecording,
   isCapturingPhoto,
+  shotError,
   busy,
   cameraRef,
   colors,
@@ -450,6 +568,7 @@ function CameraSurface({
   onShutterPress,
 }: CameraSurfaceProps) {
   const [zoomFraction, setZoomFraction] = useState(0); // 0 = 1x, 1 = 2x (displayed)
+  const shutterLabel = isRecording ? 'Stop recording' : !recordsVideo ? 'Take photo' : mode === 'clip' ? 'Record a clip' : 'Record a video';
 
   return (
     <View style={styles.cameraSurfaceInner}>
@@ -458,7 +577,8 @@ function CameraSurface({
           ref={cameraRef}
           style={styles.camera}
           facing={facing}
-          mode={mode === 'clip' ? 'video' : 'picture'}
+          mode={recordsVideo ? 'video' : 'picture'}
+          mute={mute}
           zoom={zoomFraction * NATIVE_ZOOM_AT_2X}
         />
       ) : (
@@ -493,12 +613,43 @@ function CameraSurface({
         <Icon name={fullscreen ? 'minimize' : 'maximize'} size={16} color="#ffffff" />
       </Pressable>
 
+      {shotError && (
+        <View style={styles.shotError} pointerEvents="none">
+          <Text style={styles.shotErrorText}>{shotError}</Text>
+        </View>
+      )}
+
+      {/* The Post tab's Photo | Video switch, above the shutter, as in a
+          phone's own camera. Hidden while recording, when it can't change. */}
+      {mode === 'post' && showCamera && !isRecording && (
+        <View style={styles.captureModeSwitch} accessibilityRole="radiogroup">
+          {(['picture', 'video'] as const).map((option) => {
+            const selected = postCaptureMode === option;
+            return (
+              <Pressable
+                key={option}
+                style={[styles.captureModeOption, selected && styles.captureModeOptionSelected]}
+                onPress={() => onPostCaptureModeChange(option)}
+                disabled={busy || isCapturingPhoto}
+                hitSlop={6}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+              >
+                <Text style={[styles.captureModeText, selected && styles.captureModeTextSelected]}>
+                  {option === 'picture' ? 'Photo' : 'Video'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
       <Pressable
         style={[styles.shutter, isRecording && styles.shutterRecording]}
         onPress={onShutterPress}
         disabled={!showCamera || busy || isCapturingPhoto}
         accessibilityRole="button"
-        accessibilityLabel={mode === 'clip' ? (isRecording ? 'Stop recording' : 'Record a clip') : 'Take photo'}
+        accessibilityLabel={shutterLabel}
       >
         {isCapturingPhoto ? (
           <ActivityIndicator color="#ffffff" />
@@ -697,6 +848,51 @@ const makeStyles = (colors: ThemeColors) =>
       height: 26,
       borderRadius: 6,
       backgroundColor: colors.error,
+    },
+    // Fixed white-on-dark, like the camera's other overlay controls.
+    shotError: {
+      position: 'absolute',
+      top: 12,
+      left: 12,
+      right: 56,
+      alignItems: 'flex-start',
+    },
+    shotErrorText: {
+      fontFamily: Fonts.bodySemibold,
+      fontSize: 12.5,
+      color: '#ffffff',
+      backgroundColor: 'rgba(0,0,0,0.6)',
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: Radius.md,
+      overflow: 'hidden',
+    },
+    // Sits just above the shutter (bottom 14 + 62 tall).
+    captureModeSwitch: {
+      position: 'absolute',
+      bottom: 86,
+      alignSelf: 'center',
+      flexDirection: 'row',
+      gap: 2,
+      padding: 3,
+      borderRadius: Radius.pill,
+      backgroundColor: 'rgba(0,0,0,0.4)',
+    },
+    captureModeOption: {
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: Radius.pill,
+    },
+    captureModeOptionSelected: {
+      backgroundColor: '#ffffff',
+    },
+    captureModeText: {
+      fontFamily: Fonts.bodyBold,
+      fontSize: 12,
+      color: '#ffffff',
+    },
+    captureModeTextSelected: {
+      color: '#000000',
     },
     recentsLabel: {
       ...Typography.label,

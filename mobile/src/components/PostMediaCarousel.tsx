@@ -95,10 +95,17 @@ export default function PostMediaCarousel({
   clipFill = false,
   onVideoNaturalSize,
   autoplay,
+  initialIndex,
 }: {
   media: CarouselMediaItem[];
   maxHeightFraction: number;
   onPress?: () => void;
+  /**
+   * The slide to open on, read once at mount. The composer's review screen
+   * opens on a photo or video just taken (create-post.tsx); everywhere
+   * else starts at the first slide.
+   */
+  initialIndex?: number;
   /**
    * In the feed: whether this post is the one on screen, with the screen
    * and the app in front (app/c/[communityId]/index.tsx works it out). The
@@ -138,7 +145,13 @@ export default function PostMediaCarousel({
 
   const [aspectRatio, setAspectRatio] = useState(1);
   const [cardWidth, setCardWidth] = useState(0);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const startIndex = Math.min(Math.max(initialIndex ?? 0, 0), Math.max(media.length - 1, 0));
+  const [activeIndex, setActiveIndex] = useState(startIndex);
+  // FlatList can only start on a later slide if it mounts knowing the slide
+  // width (initialScrollIndex + getItemLayout), so then it waits for the
+  // first layout. Starting on the first slide mounts at once, as always.
+  const [opensLater] = useState(startIndex > 0);
+  const waitForWidth = opensLater && cardWidth === 0;
 
   // A feed clip paused by a tap in its middle (Thenuja, 2026-12-02). It
   // stays paused only while it's the post on screen: once it scrolls away
@@ -251,19 +264,23 @@ export default function PostMediaCarousel({
     // alone gives the box a height (no cap: with a cap the engine would
     // narrow it, and this first layout is what measures the full width).
     <View style={[styles.wrap, cardWidth > 0 ? { height: boxHeight } : { aspectRatio: boxAspectRatio }]} onLayout={handleLayout}>
-      <FlatList
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        removeClippedSubviews
-        windowSize={3}
-        data={media}
-        keyExtractor={(item) => item.url}
-        renderItem={renderItem}
-        viewabilityConfig={VIEWABILITY_CONFIG}
-        onViewableItemsChanged={onViewableItemsChanged}
-        scrollEnabled={media.length > 1}
-      />
+      {!waitForWidth && (
+        <FlatList
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          removeClippedSubviews
+          windowSize={3}
+          data={media}
+          keyExtractor={(item) => item.url}
+          renderItem={renderItem}
+          viewabilityConfig={VIEWABILITY_CONFIG}
+          onViewableItemsChanged={onViewableItemsChanged}
+          scrollEnabled={media.length > 1}
+          initialScrollIndex={opensLater ? startIndex : undefined}
+          getItemLayout={opensLater ? (_, index) => ({ length: cardWidth, offset: cardWidth * index, index }) : undefined}
+        />
+      )}
       {media.length > 1 && (
         <Text style={styles.indexBadge}>
           {shownIndex + 1}/{media.length}

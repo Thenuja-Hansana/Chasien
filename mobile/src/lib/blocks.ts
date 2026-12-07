@@ -16,7 +16,8 @@ import { supabase } from '@/lib/supabase';
 /** 'blocking' = I blocked them (wins if it's mutual); 'blocked_by' = they blocked me. */
 export type BlockStatus = 'none' | 'blocking' | 'blocked_by';
 
-export type BlockedUser = { id: string; handle: string; name: string; blockedAt: string };
+/** `avatarPath` is a storage path for <Avatar photoPath> (lib/avatars.ts), null for no photo. */
+export type BlockedUser = { id: string; handle: string; name: string; avatarPath: string | null; blockedAt: string };
 
 /** block_user() also ends the friendship, removes tags between the two and clears their notifications, atomically. */
 export async function blockUser(userId: string): Promise<void> {
@@ -45,16 +46,17 @@ export async function fetchBlockStatus(userId: string): Promise<BlockStatus> {
 export async function fetchBlockedUsers(myId: string): Promise<BlockedUser[]> {
   const { data, error } = await supabase
     .from('blocks')
-    .select('blocked_id, created_at, profile:profiles!blocks_blocked_id_fkey(handle, name)')
+    .select('blocked_id, created_at, profile:profiles!blocks_blocked_id_fkey(handle, name, avatar_url)')
     .eq('blocker_id', myId)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []).map((row) => {
-    const profile = row.profile as unknown as { handle: string; name: string } | null;
+    const profile = row.profile as unknown as { handle: string; name: string; avatar_url: string | null } | null;
     return {
       id: row.blocked_id as string,
       handle: profile?.handle ?? 'unknown',
       name: profile?.name ?? 'Deleted user',
+      avatarPath: profile?.avatar_url ?? null,
       blockedAt: row.created_at as string,
     };
   });

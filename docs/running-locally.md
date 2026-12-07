@@ -353,3 +353,26 @@ link).
     - **A new Edge Function needs the stack stopped and started**
       (gotcha #9): the runtime's list of functions is fixed when its
       container is created. `media` returned `404` until then.
+
+18. **eas-cli on Windows ignores `mobile/.gitignore`** (eas-cli 27,
+    found 2026-12-03). It compares the folder `mobile/` with Windows
+    paths like `mobile\android`, so the nested `.gitignore` never
+    applies: the first cloud-build upload was 411 MB, with the native
+    build output in it, and it warned that `google-services.json` "is not
+    checked in" though git tracks it. The fix is the root `.easignore`:
+    while it exists eas-cli uses it alone, from the repo root. **When any
+    `.gitignore` changes, change `.easignore` the same way.** Build with
+    `npx --yes eas-cli@latest build --platform android --profile apk`
+    from `mobile/` (decision-log, 2026-12-03).
+
+19. **The phone shows `offline` in `adb devices`, or vanishes after
+    `adb reconnect`** (hit 2026-12-07). `adb kill-server`, then
+    `adb start-server`; it took two rounds before the A14 showed as
+    `device`. Then redo both `adb reverse` lines (step 5).
+
+20. **The Supabase CLI crashes with "Failed to start inspector … port
+    9220"** (CLI 3.5.0 through `npx`, 2026-12-07). That version is a Bun
+    program, and it obeys a `BUN_INSPECT` variable if the terminal sets
+    one (the terminal Claude Code runs in does). Run it without:
+    `env -u BUN_INSPECT npx supabase …` in Git Bash. A normal terminal
+    isn't affected.

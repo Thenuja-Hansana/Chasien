@@ -197,6 +197,12 @@ const ICONS: Record<string, Shape[]> = {
     { t: 'path', d: 'M4 10h16M8 3v4M16 3v4' },
   ],
   // Not part of app_reference/src/components/Icon.jsx's set — added for
+  // New Story's "Record video" button (create-story.tsx). A video camera.
+  video: [
+    { t: 'rect', x: 2, y: 6, width: 14, height: 12, rx: 2 },
+    { t: 'path', d: 'm16 10 6-4v12l-6-4z' },
+  ],
+  // Not part of app_reference/src/components/Icon.jsx's set — added for
   // the in-app camera picker's front/back flip button (MediaGridPicker.tsx).
   flipCamera: [
     { t: 'path', d: 'M17 2l3 3-3 3M20 5H8a5 5 0 0 0-5 5' },

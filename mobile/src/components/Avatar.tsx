@@ -5,6 +5,7 @@ import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { Fonts, type ThemeColors } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useProfilePhotoUrl } from '@/lib/avatars';
 import { cachedImageSource } from '@/lib/mediaUtils';
 
 // Ported from app_reference/src/components/Avatar.jsx, then regraded for
@@ -46,6 +47,13 @@ type AvatarProps = {
   color?: string | null;
   /** A real uploaded photo (a signed URL, already resolved by the caller) — takes priority over both `color` and the gradient fallback below it. */
   imageUrl?: string | null;
+  /**
+   * A person's profile photo as a storage path (`profiles.avatar_url`),
+   * signed here through lib/avatars.ts, so a list passes the path it read
+   * with the name instead of signing photos itself. Used when `imageUrl`
+   * is absent; the letter shows until the photo arrives, and for no photo.
+   */
+  photoPath?: string | null;
   letter: string;
   size?: number;
   shape?: 'circle' | 'square';
@@ -54,8 +62,10 @@ type AvatarProps = {
   style?: ViewStyle;
 };
 
-export default function Avatar({ gradient, color, imageUrl, letter, size = 40, shape = 'circle', ring = false, dot = false, style }: AvatarProps) {
+export default function Avatar({ gradient, color, imageUrl, photoPath, letter, size = 40, shape = 'circle', ring = false, dot = false, style }: AvatarProps) {
   const colors = useTheme();
+  const photoUrl = useProfilePhotoUrl(imageUrl ? null : photoPath);
+  const shownUrl = imageUrl ?? photoUrl;
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const gradientColors = gradientsFor(colors)[gradient] ?? gradientsFor(colors).mara;
   const radius = shape === 'circle' ? 999 : Math.max(10, size * 0.34);
@@ -90,11 +100,11 @@ export default function Avatar({ gradient, color, imageUrl, letter, size = 40, s
   // the fallback always renders as the base layer and the photo
   // cross-fades in on top of it once decoded, image caching pass,
   // 2026-09-15.
-  const inner = imageUrl ? (
+  const inner = shownUrl ? (
     <View style={styles.fill}>
       {fallback}
       <Image
-        source={cachedImageSource(imageUrl)}
+        source={cachedImageSource(shownUrl)}
         style={[styles.fill, StyleSheet.absoluteFill, { borderRadius: radius }]}
         contentFit="cover"
         cachePolicy="memory-disk"

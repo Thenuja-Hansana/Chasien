@@ -118,7 +118,7 @@ export default function PostCard({
           disabled={!post.authorId}
           onPress={() => openUserPreview(post.authorId as string)}
         >
-          <Avatar gradient={post.authorId ?? 'mara'} letter={post.authorName.charAt(0).toUpperCase() || '?'} size={38} />
+          <Avatar gradient={post.authorId ?? 'mara'} photoPath={post.authorAvatarPath} letter={post.authorName.charAt(0).toUpperCase() || '?'} size={38} />
           <View style={styles.authorText}>
             <View style={styles.authorNameRow}>
               <Text style={styles.authorName} numberOfLines={1}>

@@ -24,7 +24,8 @@ export type Profile = {
  * (lib/blocks.ts) is what says which.
  *
  * Don't select those three columns from `profiles` directly: the request
- * is refused. Embeds elsewhere ask for handle and name, which still work.
+ * is refused. Embeds elsewhere ask for handle, name and avatar_url, which
+ * still work.
  */
 export async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase.rpc('get_profile', { p_user_id: userId }).maybeSingle();
@@ -48,7 +49,12 @@ export function formatLastActive(iso: string | null): string {
   return `Active ${Math.floor(hours / 24)}d ago`;
 }
 
-export type ProfileSearchResult = { id: string; handle: string; name: string };
+/**
+ * `avatar_url` is the profile photo's storage path, for <Avatar photoPath>
+ * (20261207100000_profile_photos_in_search_and_inbox.sql). Missing from a
+ * database without that migration, which Avatar treats as no photo.
+ */
+export type ProfileSearchResult = { id: string; handle: string; name: string; avatar_url?: string | null };
 
 /** Routed through the search_profiles RPC (not a client-side ilike filter) so the caller's raw query text never gets spliced into a PostgREST filter string. */
 export async function searchProfiles(query: string): Promise<ProfileSearchResult[]> {

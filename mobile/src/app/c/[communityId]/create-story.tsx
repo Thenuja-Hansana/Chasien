@@ -12,8 +12,8 @@ import { useFocusHighlight } from '@/hooks/use-focus-highlight';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage } from '@/lib/errors';
-import { captureImageOrVideo, pickImageOrVideo, type PickedMedia } from '@/lib/media';
-import { VIDEO_BUFFER_OPTIONS } from '@/lib/mediaUtils';
+import { captureWithCamera, pickImageOrVideo, type PickedMedia } from '@/lib/media';
+import { VIDEO_BUFFER_OPTIONS, videoStatusLine } from '@/lib/mediaUtils';
 import { fetchRoomBySlug, type Room } from '@/lib/rooms';
 import { createStory } from '@/lib/stories';
 
@@ -23,11 +23,15 @@ import { createStory } from '@/lib/stories';
  *
  * Deliberately doesn't auto-launch a picker on mount the way an earlier
  * version did (that only ever offered the gallery). Camera capture
- * (`captureImageOrVideo()`, lib/media.ts) has to be triggered directly
+ * (`captureWithCamera()`, lib/media.ts) has to be triggered directly
  * from a tap on web — browsers block `launchCameraAsync` unless it's
- * called from a real user interaction, not an effect — so both options
+ * called from a real user interaction, not an effect — so the options
  * are shown as an explicit choice instead, which also just reads better
  * than a picker sheet appearing before the screen has settled.
+ *
+ * Photo and video are separate camera buttons: Android's camera app takes
+ * one or the other per request, and a single "photo or video" button
+ * could only ever take photos there (2026-12-07).
  */
 export default function CreateStory() {
   const { session } = useAuth();
@@ -55,10 +59,10 @@ export default function CreateStory() {
 
   const canSubmit = media !== null && !submitting;
 
-  async function handleCapture() {
+  async function handleCapture(kind: 'image' | 'video') {
     setError(null);
     try {
-      const captured = await captureImageOrVideo();
+      const captured = await captureWithCamera(kind);
       if (captured) setMedia(captured);
     } catch (e) {
       setError(errorMessage(e, 'Could not open the camera.'));
@@ -83,7 +87,9 @@ export default function CreateStory() {
     // one, or a `finally` (hence the promise .finally() below).
     setStatusLine(media.kind === 'video' ? 'Uploading video…' : 'Compressing and uploading…');
     const doSubmit = async () => {
-      await createStory(room.id, userId, media, caption);
+      await createStory(room.id, userId, media, caption, (status) =>
+        setStatusLine(videoStatusLine(status, 'Preparing video', 'Uploading video…')),
+      );
       router.replace({ pathname: '/c/[communityId]', params: { communityId } });
     };
     await doSubmit()
@@ -134,9 +140,13 @@ export default function CreateStory() {
         ) : (
           <View style={styles.mediaWrap}>
             <View style={styles.pickChoice}>
-              <Pressable style={styles.pickButton} onPress={handleCapture} disabled={submitting}>
+              <Pressable style={styles.pickButton} onPress={() => handleCapture('image')} disabled={submitting}>
                 <Icon name="camera" size={22} color={colors.accent.DEFAULT} />
-                <Text style={styles.pickButtonText}>Take photo or video</Text>
+                <Text style={styles.pickButtonText}>Take photo</Text>
+              </Pressable>
+              <Pressable style={styles.pickButton} onPress={() => handleCapture('video')} disabled={submitting}>
+                <Icon name="video" size={22} color={colors.accent.DEFAULT} />
+                <Text style={styles.pickButtonText}>Record video</Text>
               </Pressable>
               <Pressable style={styles.pickButton} onPress={handlePick} disabled={submitting}>
                 <Icon name="addPhoto" size={22} color={colors.accent.DEFAULT} />

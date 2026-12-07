@@ -1,5 +1,4 @@
 import { router, useFocusEffect } from 'expo-router';
-import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,16 +7,16 @@ import Avatar from '@/components/Avatar';
 import EmptyState from '@/components/EmptyState';
 import LoadError from '@/components/LoadError';
 import Icon from '@/components/Icon';
+import PreviewLine from '@/components/PreviewLine';
 import Skeleton from '@/components/Skeleton';
 import TabBar from '@/components/TabBar';
 import { Fonts, MaxContentWidth, Spacing, Typography, type ThemeColors } from '@/constants/theme';
 import { useTabBarClearance } from '@/hooks/use-tab-bar-clearance';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
-import { fetchInbox, subscribeToInbox, type InboxItem } from '@/lib/chat';
+import { fetchInbox, messagePreview, subscribeToInbox, type InboxItem } from '@/lib/chat';
 import { errorMessage } from '@/lib/errors';
 import { useOnReconnect } from '@/lib/network';
-import { cachedImageSource } from '@/lib/mediaUtils';
 import { signMessageMediaUrls } from '@/lib/messageMedia';
 import { signRoomMediaUrls } from '@/lib/roomMedia';
 
@@ -35,13 +34,6 @@ function formatTime(iso: string | null) {
   return `${Math.floor(hours / 24)}d`;
 }
 
-function previewFor(item: InboxItem) {
-  if (item.last_message_text) return item.last_message_text;
-  if (item.last_message_image_url) return '📷 Photo';
-  if (item.last_message_voice_url) return '🎤 Voice message';
-  return 'No messages yet';
-}
-
 /**
  * The preview line's text, plus a small real thumbnail when the last
  * message was a photo and its signed URL has come back — same "actual
@@ -51,19 +43,14 @@ function previewFor(item: InboxItem) {
  * fills in asynchronously, so a not-yet-signed path just renders the text
  * alone until its entry arrives.
  */
-function RowPreview({ text, imagePath, mediaUrls }: { text: string; imagePath: string | null; mediaUrls: Map<string, string> }) {
+function RowPreview({ item, prefix, mediaUrls }: { item: InboxItem; prefix?: string; mediaUrls: Map<string, string> }) {
   const colors = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const imagePath = item.last_message_image_url;
   const url = imagePath ? mediaUrls.get(imagePath) : undefined;
+  const { icon, text } = messagePreview(item);
 
-  return (
-    <View style={styles.previewLine}>
-      {url && <Image source={cachedImageSource(url)} style={styles.previewThumb} contentFit="cover" cachePolicy="memory-disk" />}
-      <Text style={styles.rowPreview} numberOfLines={1}>
-        {text}
-      </Text>
-    </View>
-  );
+  return <PreviewLine prefix={prefix} icon={icon} text={text} thumbUrl={url} textStyle={styles.rowPreview} />;
 }
 
 function timeValue(iso: string | null) {
@@ -352,6 +339,7 @@ function ChatRow({
         gradient={avatarKey}
         color={item.kind === 'room_channel' ? item.room_accent_color : undefined}
         imageUrl={roomAvatarUrl}
+        photoPath={item.otherAvatarPath}
         letter={letter}
         shape={item.kind === 'room_channel' ? 'square' : 'circle'}
         size={50}
@@ -364,7 +352,7 @@ function ChatRow({
           {item.pinned && <Icon name="bookmark" size={12} color={colors.neutral[500]} filled />}
           {item.muted && <Icon name="bellSlash" size={13} color={colors.neutral[500]} />}
         </View>
-        <RowPreview text={previewFor(item)} imagePath={item.last_message_image_url} mediaUrls={mediaUrls} />
+        <RowPreview item={item} mediaUrls={mediaUrls} />
       </View>
       <View style={styles.rowMeta}>
         {item.unread_count > 0 && (
@@ -410,7 +398,7 @@ function GroupRow({
     (latest, i) => (timeValue(i.last_message_created_at) > timeValue(latest.last_message_created_at) ? i : latest),
     main,
   );
-  const previewText = previewSource === main ? previewFor(main) : `${previewSource.channel_name ?? 'Sub-group'}: ${previewFor(previewSource)}`;
+  const previewPrefix = previewSource === main ? undefined : `${previewSource.channel_name ?? 'Sub-group'}: `;
   // The collapsed row stands for the whole Room, so it shows the Room's
   // picture. Sub-group rows below keep their own letter: a sub-group isn't
   // the Room, and has no picture of its own.
@@ -438,7 +426,7 @@ function GroupRow({
             {main.pinned && <Icon name="bookmark" size={12} color={colors.neutral[500]} filled />}
             {main.muted && <Icon name="bellSlash" size={13} color={colors.neutral[500]} />}
           </View>
-          <RowPreview text={previewText} imagePath={previewSource.last_message_image_url} mediaUrls={mediaUrls} />
+          <RowPreview item={previewSource} prefix={previewPrefix} mediaUrls={mediaUrls} />
         </View>
         <View style={styles.rowMeta}>
           {unread > 0 && (
@@ -482,7 +470,7 @@ function GroupRow({
                 </Text>
                 {child.muted && <Icon name="bellSlash" size={13} color={colors.neutral[500]} />}
               </View>
-              <RowPreview text={previewFor(child)} imagePath={child.last_message_image_url} mediaUrls={mediaUrls} />
+              <RowPreview item={child} mediaUrls={mediaUrls} />
             </View>
             <View style={styles.rowMeta}>
               {child.unread_count > 0 && (
@@ -596,17 +584,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: '700',
     color: colors.text,
     flexShrink: 1,
-  },
-  previewLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  previewThumb: {
-    width: 16,
-    height: 16,
-    borderRadius: 4,
-    backgroundColor: colors.divider,
   },
   rowPreview: {
     flexShrink: 1,

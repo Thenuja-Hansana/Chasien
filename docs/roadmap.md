@@ -11,11 +11,16 @@ file tracks *progress*, that one tracks *why*. Re-order tasks within a
 phase freely; don't reorder phases without a reason, they're dependency
 -ordered on purpose.
 
-**Current focus (2026-12-02): the APK Beta Phase. Phase 11 is done**,
+**Current focus (2026-12-07): the APK Beta Phase. Phase 11 is done**,
 its exit condition included (a friend's Outlook-hosted university
-address signed up and logged in). The APK Beta Phase's clip cache and
-feed autoplay are built and on production; clip compression is next.
-What follows is the Phase 11 summary from 2026-11-10, kept as written.
+address signed up and logged in). In the APK Beta Phase: the clip item
+(cache, autoplay, compression) and `eas.json` are done, the first
+standalone APK is built (2026-12-03), and the camera and four problems
+found testing it are fixed (2026-12-07). Next: the remaining items
+before friends get it (signing-key backup, release smoke test,
+notification channels and icon, crash reports, a smaller APK).
+Full write-up of Phase 11: `docs/phase/phase11.md`. What follows is the
+Phase 11 summary from 2026-11-10, kept as written.
 
 **(2026-11-10) Phase 11 — Production backend & real email.** Phases 0-10
 are done. Phase 10 (Hardening) closed on 2026-11-10
@@ -57,8 +62,7 @@ Supabase project and sends real email from `chasien.com`.
   behind the `media` Edge Function.
 - **Phase 11 is done (2026-12-02),** its exit condition included: a
   friend's Microsoft-hosted university address got its code and logged
-  in. Next: the APK Beta Phase. Its clip cache and autoplay are built;
-  compression is next.
+  in. Next: the APK Beta Phase (current focus, above).
 
 Day-to-day progress is in `notes/journal.md` (newest day first).
 
@@ -1706,7 +1710,7 @@ at least 12 people, which is what Play's closed test needs. The dev
 client installed on the A14 today can't be shared: it contains no app
 code and loads everything from Metro on this laptop.
 
-- [ ] **Clips: compress them before upload, and cache them when played**
+- [x] **Clips: compress them before upload, and cache them when played**
       (added 2026-11-24, decision-log 2026-11-24). Do this before the
       first APK goes out, and after R2 (Phase 11 slice 6), because R2
       changes the URLs the cache sees. Photos are already shrunk before
@@ -1784,8 +1788,14 @@ code and loads everything from Metro on this laptop.
           **compression**, which needs a new native library, so a new
           dev client, and its own plan. Write files with the MP4 index
           at the start ("faststart"). See decision-log, 2026-12-02.)*
+      - *(2026-12-03: **compression is built and works in the release
+        build.** react-native-compressor, 720p at about 2 Mbit/s, the MP4
+        index at the front; if shrinking fails, the original goes up
+        when it's 25 MB or less. Two post videos from the standalone APK
+        reached production at 1.47 MB and 0.96 MB. Decision-log,
+        2026-12-02 and 2026-12-03.)*
 
-- [ ] `mobile/eas.json` with an `apk` profile (`buildType: "apk"`) for
+- [x] `mobile/eas.json` with an `apk` profile (`buildType: "apk"`) for
       sideloading, and a `production` profile (AAB) for Play later, since
       Play wants an AAB, not an APK. Set the `EXPO_PUBLIC_*` values as
       EAS environment variables pointing at the hosted project. The build
@@ -1794,6 +1804,13 @@ code and loads everything from Metro on this laptop.
       same as CI. EAS runs `npm ci`, which refuses a lock file missing
       entries a current npm expects. That's what broke CI from 2026-09-07
       to 2026-09-22 (decision-log, 2026-09-22)
+      *(2026-12-03: done. `apk` uses EAS environment `preview`,
+      `production` uses `production`, both holding the two
+      `EXPO_PUBLIC_SUPABASE_*` values. Node is pinned to 24.23.0: EAS
+      refuses `24.x`. A root `.easignore` works around an eas-cli bug on
+      Windows that ignores `mobile/.gitignore`; it must change when any
+      `.gitignore` does. The first APK built in 25 minutes on the free
+      tier. Decision-log, 2026-12-03.)*
 - [ ] Crash reports from testers' phones (added 2026-11-09, from Phase
       10 slice 8, which built it switched off):
       - A Sentry account (free plan) and a project. Set its DSN as
@@ -1822,9 +1839,28 @@ code and loads everything from Metro on this laptop.
         *(2026-10-08: with a few known testers and no public APK, a
         reinstall from Play means a message to a handful of people. The
         choice still has to be made; it can't cost much now.)*
-- [ ] Version numbering: bump `version`, and increment `versionCode` on
+        *(2026-12-03: EAS holds the Phase 6 upload key, alias
+        `chasien-upload`, as the project's default, and signs the APK
+        with it. Still to do: confirm it's the key to keep, back it up
+        off the laptop, and the Play App Signing question.)*
+- [x] Version numbering: bump `version`, and increment `versionCode` on
       every release (EAS can auto-increment). Android refuses an
       "update" with a versionCode that isn't higher
+      *(2026-12-03: `versionCode` now comes from EAS on every build
+      (`appVersionSource: remote`, `autoIncrement`); the first APK is 3.
+      `version` stays 1.0.0 until a release means something to testers;
+      bump it by hand in `app.json`.)*
+- [x] **From testing the first APK** (added and done 2026-12-07):
+      - The camera: a shot opens on the review screen with "Add more";
+        a Photo | Video switch on the Post tab's camera; New Story gets
+        "Take photo" and "Record video" (it could only take photos).
+      - A person's profile photo wherever they appear (one migration,
+        20261207100000, for search and DMs; until it's on production,
+        those two show the letter there).
+      - Explore: "Joined" instead of an "Open" that tried to join again.
+      - Grey icons instead of colour emoji in previews.
+      - A warning before removing a photo or video from a draft.
+      - Decision-log, 2026-12-07 (two entries).
 - [ ] Smoke-test the release build against the hosted backend on the A14,
       not the dev client. Release builds differ: there's no Metro, the
       code is minified, and env values are baked in. Walk signup with a
@@ -1899,6 +1935,26 @@ See decision-log, 2026-10-08.
       writing. Check the current numbers. Recruit the APK beta testers
       for it. It's the longest-lead item in this phase, so start it
       first
+      *(Checked 2026-12-02, Play Console Help 14151465 and 9845334):*
+      - *It applies to personal accounts created after 2023-11-13. The
+        page covers only personal accounts and doesn't say organisation
+        accounts are exempt.*
+      - *At least **12 testers opted in continuously for the 14 days
+        before you apply**. A tester who leaves early doesn't count, and
+        rejoining starts their 14 days again. So recruit **15–20**.*
+      - *Testers need a Google account and join through the opt-in
+        link. The link appears only once the closed-test release is
+        "Published", which can take hours. Add them by an email list or
+        a Google Group, and give a feedback email for the opt-in page.*
+      - *Then "Apply for production". Three sections: the test itself
+        (how recruiting went, engagement, feedback and how it was
+        collected), the app (audience, value, first-year installs), and
+        readiness (what changed because of the test).*
+      - *Review is "usually seven days or less". Too few testers or low
+        engagement means "continued testing".*
+      - *Google's tips: testers like the real audience, clear
+        instructions, a record of feedback, and app updates during the
+        test.*
 - [ ] **Subscriptions: only subscribers can create Rooms** (added
       2026-11-25, decision-log 2026-11-25).
       - **When:** build it during the closed test's 14 days, which are

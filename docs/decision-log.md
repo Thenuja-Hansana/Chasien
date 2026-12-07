@@ -7,6 +7,206 @@ we're doing now, this file says how we got there.
 
 ---
 
+## 2026-12-07 — Four fixes from testing the APK: profile photos everywhere, "Joined", grey icons, a warning before removing
+
+Thenuja listed four problems after using the standalone APK, and chose a
+fix for each. All four were tried on the A14 and work.
+
+**1. Profile photos wherever a person appears** (option B, the widest of
+the three offered). Only the profile screen and its edit screen loaded
+the photo; every other avatar drew the first letter.
+- **The data was already readable.** `profiles.avatar_url` is in the
+  table's column grant (20261002130000) and any signed-in person may
+  read a profile photo (`media_access()`, 20261202120000). So each
+  query that reads a person's handle and name now reads `avatar_url`
+  too: posts and clips, tagged people, likes, comments, taggable
+  members, stories, chat messages, notifications, friends, blocked.
+  No database change for those.
+- **One shared signer, `lib/avatars.ts`,** rather than each screen
+  signing its own photos. Every avatar that mounts in the same moment is
+  signed in one `media` request; a URL is reused by every screen for
+  45 minutes (they live an hour). `<Avatar photoPath>` reads it through
+  `useSyncExternalStore`, with the letter underneath until the photo
+  arrives and for anyone without one. Considered: signing per screen,
+  as the profile screen does. Rejected, because a feed would sign the
+  same face once per post, and a dozen screens would each need the
+  same code.
+- **Two places read people through the database,** so they needed a
+  migration (20261207100000): `search_profiles()` returns `avatar_url`
+  (a new output column means drop and create, so its grant is given
+  back in the same file), and `my_inbox` adds both DM people's paths.
+  Both stay SECURITY INVOKER; nothing becomes readable that wasn't.
+  The app reads the new inbox columns as optional, so it works against
+  a database that doesn't have them yet.
+- **Why a changed photo shows everywhere:** content doesn't keep a copy;
+  it's read with the author's current `avatar_url`, and each upload has
+  a new path, so no cached URL or image stands in for the new one.
+- **Checked:** the security re-check (662 of 662, `--live`); every new
+  query through the local API as test users, and an outsider still
+  getting zero posts, messages and stories; on the A14, the photo in the
+  story bar and on posts.
+
+**2. Explore: "Open" on a Room you're already in.** The button said
+"Open" but ran `joinRoom()`, which the server refused ("already a
+member"). Now a grey **Joined** that does nothing (`app/discover.tsx`,
+and the same button in `app/search.tsx`). Two things only the phone
+showed:
+- A fill of `colors.surface` vanished against the card, which is the
+  same colour. It's `colors.divider` now.
+- **A `disabled` Pressable passes the tap to the Pressable around it,**
+  so tapping "Joined" opened the Room through the card. The button is
+  now never `disabled`: when it can't act it takes the tap and ignores
+  it, and sets `accessibilityState.disabled` for screen readers. Worth
+  remembering for any button inside a pressable card.
+
+**3. Grey icons, not colour emoji, as icons.** "📷 Photo" and "🎤 Voice
+message" in both chat lists, "📊 Poll" on a profile and its preview
+card, and a "📷" prefix on Home sat oddly beside the app's own line
+icons. A new `components/PreviewLine.tsx` draws one line with a small
+grey icon; `messagePreview()` in `lib/chat.ts` says which icon and word a
+chat row gets; Home's preview carries an `icon` field instead of an
+emoji in its text. Emoji reactions stay: people chose to send those.
+
+**4. A warning before removing a photo or video from a draft.** The
+review screen's × removed at once, and a shot from the in-app camera
+exists nowhere else. Now a trash icon and a `ConfirmModal`, worded by
+where the item came from: a gallery item "stays in your gallery"; a
+shot taken in Chasien "isn't saved anywhere else". A gallery item has an
+`assetId` and a shot doesn't, which is how the app tells them apart.
+
+---
+
+## 2026-12-07 — The camera: a shot opens on review, and video in the Post tab and stories
+
+Found testing the first standalone APK. Nothing was broken in the
+release build itself; the release only made it visible.
+
+**New Story couldn't record video.** Its one "Take photo or video"
+button asked expo-image-picker for both kinds. On Android there's no
+camera request for both, so expo-image-picker sends the take-a-picture
+one (`ACTION_IMAGE_CAPTURE`) unless the request is videos-only. Now two
+buttons, "Take photo" and "Record video", each asking for one kind
+(`captureWithCamera()` in `lib/media.ts`). A video over 60 s is refused
+as a gallery pick is, in case a camera app ignores the limit.
+
+**New Post's camera worked, but nobody could tell.** A photo went into a
+hidden list and only switched on "Next". Thenuja's choices:
+- **1A:** a shot opens straight on the review screen, on that shot, with
+  an **"Add more"** button back to the camera and gallery (hidden at 10
+  items). The same after a recording stops. A failed shot says so on
+  the camera.
+- **2A:** the two story buttons above.
+- **3B:** a **Photo | Video switch** on the Post tab's camera, so a post
+  can mix photos and videos taken in the app. The microphone is asked
+  for only when Video is chosen, and without it a video records silent
+  (`mute`) instead of failing.
+
+Considered for New Story: the in-app camera (expo-camera) instead of
+the phone's camera app. Left for later; two buttons fixed the bug.
+
+`components/create/MediaGridPicker.tsx` holds the change. A shot hands
+the parent the post's whole list with a flag saying a shot was taken,
+and `create-post.tsx` opens the review on it (`PostMediaCarousel`
+gained an `initialIndex`). "Next" during a recording stops it and goes
+on with the video. A lone video recorded on the Post tab is sized from
+the player, so it shows at the right shape in the feed.
+
+**Seen while testing, not a bug in the app:** the A14's USB link
+dropped, and the development build hung loading the compressor (it
+comes from Metro the first time, through `import()`). When it failed,
+the story went up uncompressed, 13 MB, as agreed for a failed
+compression. A standalone build has the code inside, so it can't
+happen there.
+
+---
+
+## 2026-12-03 — The first standalone APK, built on EAS
+
+Thenuja asked for an APK that works on any internet connection, not a
+development build that needs this laptop's Metro. That's the APK Beta
+Phase's `eas.json` item.
+
+**Why EAS rather than this laptop.** A release build made here would
+point at the local stack: Expo reads `.env.local` (`localhost`) for a
+release build, and `.env.development.local` (production) only in
+development. EAS already held the Phase 6 upload key as the project's
+default Android key (alias `chasien-upload`, 2026-09-01), and the
+project's tracked files are a few MB.
+
+**`mobile/eas.json`:**
+- `apk` (an APK for sideloading, EAS environment `preview`) and
+  `production` (an AAB for Play, environment `production`).
+- **Node 24.23.0, exact.** The roadmap said `24.x`; EAS refuses a range.
+- **Version codes come from EAS** (`appVersionSource: remote`,
+  `autoIncrement`). The first good build is `versionCode` 3; a failed
+  upload used 2.
+- **`EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` are
+  EAS environment variables** in `preview` and `production`. Both end up
+  inside the app anyway; the anon key is public by design.
+
+**An eas-cli bug on Windows, and `.easignore`.** The first upload was
+411 MB and failed. eas-cli 27 reads each folder's `.gitignore`, but
+compares the folder `mobile/` with Windows paths like `mobile\android`,
+so `mobile/.gitignore` never applied and the native build output went
+in. It also warned, wrongly, that `google-services.json` isn't checked
+in. **Workaround:** a root `.easignore`. While it exists eas-cli uses it
+alone, from the repo root, so the slashes don't matter. It repeats every
+rule in the four `.gitignore` files, so **it must change when they do**
+(its header says so). Checked by running eas-cli's own filter over the
+repo before uploading: 349 files, about 5 MB, git's own set, with no
+env file, key or `android/`. The second upload took 2 seconds.
+
+**The APK:** 153 MB (native code for all four chip types; trimming to
+the two ARM ones is for later), signed with the upload key (same
+SHA-256 as EAS lists), `versionCode` 3, not debuggable, the hosted
+project's address inside and `localhost:54321` nowhere. On the A14, its
+two post videos reached production at 1.47 MB and 0.96 MB: compression
+works in the release build.
+
+**Not done by this:** backing the signing key up off the laptop, the
+release smoke test, notification channels and icon, crash reports, a
+smaller APK. They stay APK Beta Phase items.
+
+---
+
+## 2026-12-02 — Clip compression: 720p at about 2 Mbit/s, on the phone
+
+The second half of the APK Beta Phase's clip item. Clips went up as
+recorded, so `MAX_CLIP_SECONDS = 60` existed only to keep a raw file
+under 25 MB.
+
+**The library: `react-native-compressor` 2.0.6** (with
+`react-native-nitro-modules` 0.37.2; MIT). Supports the New
+Architecture, RN 0.75+, Android SDK 24+, with releases through 2026.
+It's a new native dependency, so a new development build. Its config
+plugin, added by `expo install`, turns out to do nothing (autolinking
+links it). Read in its Android code, since the README doesn't say:
+H.264 in an MP4 rewritten with the index at the front (playback starts
+before the download ends), rotation handled for portrait recordings,
+audio copied as it is, frame rate kept up to 60, one output file in the
+cache folder. Importing it on web throws, so it's loaded with
+`import()` on the phone only, like `expo-notifications`.
+
+**Thenuja's choices:** 720p (longest edge 1280) at about 2 Mbit/s, about
+15 MB a minute; if shrinking fails, upload the original when it's
+25 MB or less, otherwise say so ("This video is over 25 MB and couldn't
+be made smaller"); keep 60 seconds.
+
+**The code:** `uploadVideoFile()` in `lib/mediaUtils.ts` shrinks
+(`preserveMetadata: false` drops location and date), uploads, then
+deletes its copy (`expo-file-system`; the library's `clearCache()`
+empties a whole folder). Posts (`lib/media.ts`) and stories
+(`lib/stories.ts`) both use it, and the composers show "Preparing
+video… 40%" before "Uploading…". `MAX_VIDEO_BYTES` and the message are
+in `constants/limits.ts`. No server change: the 25 MB limit in
+`authorize_media_upload()` stays as the backstop, because a modified
+app can skip compression.
+
+**Measured** on the standalone APK (entry above): post videos of
+1.47 MB and 0.96 MB.
+
+---
+
 ## 2026-12-02 — Phase 11 closed: sign-up email reaches a Microsoft-hosted inbox too
 
 Phase 11's exit condition: someone not on Thenuja's network, with an

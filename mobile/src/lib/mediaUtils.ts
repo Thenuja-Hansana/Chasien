@@ -6,9 +6,12 @@ import 'react-native-get-random-values';
 
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { decode } from 'base64-arraybuffer';
+import { File as LocalFile } from 'expo-file-system';
 import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipulator';
 import type { BufferOptions } from 'expo-video';
+import { Platform } from 'react-native';
 
+import { MAX_VIDEO_BYTES, VIDEO_TOO_BIG_MESSAGE } from '@/constants/limits';
 import { fetchWithTimeout, supabase } from '@/lib/supabase';
 
 /**
@@ -170,7 +173,8 @@ export const VIDEO_BUFFER_OPTIONS: BufferOptions = {
 /**
  * How a clip is cropped in the feed — the photo editor's model minus
  * rotate/flip, stored per media row (20260917100000_clip_framing.sql) and
- * applied at display time, since video can't be re-encoded on the phone.
+ * applied at display time. The phone re-encodes video only to shrink it
+ * (`uploadVideoFile()` below), never to crop it.
  */
 export type MediaFraming = { shape: FeedShape; zoom: number; focusX: number; focusY: number };
 
@@ -414,9 +418,93 @@ export async function uploadBase64(bucket: string, path: string, base64: string,
   await uploadBytes(bucket, path, decode(base64), contentType);
 }
 
-export async function uploadLocalFile(bucket: string, path: string, fileUri: string, contentType: string) {
+async function readLocalFile(fileUri: string): Promise<ArrayBuffer> {
   const response = await fetch(fileUri);
-  await uploadBytes(bucket, path, await response.arrayBuffer(), contentType);
+  return response.arrayBuffer();
+}
+
+export async function uploadLocalFile(bucket: string, path: string, fileUri: string, contentType: string) {
+  await uploadBytes(bucket, path, await readLocalFile(fileUri), contentType);
+}
+
+// ── Video: shrunk on the phone before upload ───────────────────────────────
+// A phone records 1080p or 4K at 10–20 Mbit/s or more, over 100 MB a minute,
+// so a raw clip much past 10–20 seconds didn't fit the 25 MB limit. Every post
+// and story video is re-encoded here first (react-native-compressor):
+// - longest edge 1280 (720p), 2 Mbit/s: about 15 MB a minute, sharp on a
+//   phone screen, and it keeps R2's free 10 GB and everyone's mobile data;
+// - H.264 in an MP4 with its index at the front, so a player can start
+//   before the whole file has downloaded;
+// - `preserveMetadata: false`: the recording's GPS location and date are
+//   left out of the uploaded file.
+// The shape (and the clip framing measured against it) doesn't change: the
+// video is scaled down, never cropped.
+
+const VIDEO_MAX_EDGE = 1280;
+const VIDEO_BITRATE = 2_000_000;
+
+/** Where a video upload has got to, for the composer's status line. `progress` is 0–1. */
+export type VideoUploadStatus = { step: 'preparing'; progress: number } | { step: 'uploading' };
+
+/** A composer's status line for a video upload: "Preparing clip… 40%", then the caller's own uploading line. */
+export function videoStatusLine(status: VideoUploadStatus, preparing: string, uploading: string): string {
+  return status.step === 'preparing' ? `${preparing}… ${Math.round(status.progress * 100)}%` : uploading;
+}
+
+/** The shrunk copy's file:// URI in the app's cache folder, or null if it couldn't be made (and always on web, which has no such module). */
+async function compressVideo(fileUri: string, onStatus?: (status: VideoUploadStatus) => void): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  onStatus?.({ step: 'preparing', progress: 0 });
+  try {
+    // Loaded here rather than at the top: the module creates its native
+    // object the moment it's imported, which throws on web.
+    const { Video } = await import('react-native-compressor');
+    return await Video.compress(
+      fileUri,
+      {
+        compressionMethod: 'manual',
+        maxSize: VIDEO_MAX_EDGE,
+        bitrate: VIDEO_BITRATE,
+        preserveMetadata: false,
+        progressDivider: 5, // a progress event every 5%, not every frame
+      },
+      (progress) => onStatus?.({ step: 'preparing', progress }),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Removes the shrunk copy once it's uploaded. Never throws: if it stays, it's in the cache folder, which Android empties when space runs low. */
+function deleteLocalFile(fileUri: string) {
+  try {
+    new LocalFile(fileUri).delete();
+  } catch {
+    // Left in the cache folder.
+  }
+}
+
+/**
+ * Shrinks a video and uploads it as `video/mp4`. If shrinking fails, the
+ * original goes up instead, as long as it's within MAX_VIDEO_BYTES (the
+ * server would refuse anything bigger anyway, after the whole file had been
+ * read).
+ */
+export async function uploadVideoFile(
+  bucket: string,
+  path: string,
+  fileUri: string,
+  onStatus?: (status: VideoUploadStatus) => void,
+) {
+  const compressed = await compressVideo(fileUri, onStatus);
+  onStatus?.({ step: 'uploading' });
+  try {
+    const bytes = await readLocalFile(compressed ?? fileUri);
+    if (!compressed && bytes.byteLength > MAX_VIDEO_BYTES) throw new Error(VIDEO_TOO_BIG_MESSAGE);
+    await uploadBytes(bucket, path, bytes, 'video/mp4');
+  } finally {
+    if (compressed) deleteLocalFile(compressed);
+  }
 }
 
 /**
@@ -430,7 +518,7 @@ export async function deleteMedia(bucket: string, path: string): Promise<void> {
 
 /**
  * Every video uploaded through this app lands at a fixed `.mp4` path
- * (stories.ts's `createStory()`, and post media below, both control the
+ * (stories.ts's `createStory()`, and post media in media.ts, both control the
  * extension themselves), so whether a stored object is an image or a
  * video is fully determined by its own filename — no separate `kind`
  * column needed anywhere media is stored.

@@ -37,7 +37,12 @@ export type EventInfo = {
 export type PostMediaItem = { url: string; kind: 'image' | 'video'; framing?: MediaFraming | null; videoAspect?: number | null };
 
 /** A person tagged in a post — also the shape the composer's people picker selects. */
-export type TaggedPerson = { userId: string; handle: string; name: string };
+/**
+ * `avatarPath` is the person's profile photo as a storage path (not a URL),
+ * or null for none: <Avatar photoPath> signs it (lib/avatars.ts). Readable
+ * by anyone signed in, like handle and name (20261002130000).
+ */
+export type TaggedPerson = { userId: string; handle: string; name: string; avatarPath: string | null };
 
 /** Mirrors tag_people_in_post()'s limit in 20260916170100_post_tags.sql. */
 export const MAX_POST_TAGS = 20;
@@ -49,6 +54,8 @@ export type FeedPost = {
   authorId: string | null;
   authorHandle: string;
   authorName: string;
+  /** The author's profile photo, a storage path for <Avatar photoPath> (lib/avatars.ts). Null for none. */
+  authorAvatarPath: string | null;
   /** The author's role in this Room — drives the OWNER/ADMIN/MOD badge, and whether the viewer may remove the post. Null for someone who's left the Room. */
   authorRole: RoomRole | null;
   text: string | null;
@@ -73,6 +80,8 @@ export type Comment = {
   authorId: string | null;
   authorHandle: string;
   authorName: string;
+  /** A storage path for <Avatar photoPath>, null for none. */
+  authorAvatarPath: string | null;
   text: string;
   createdAt: string;
 };
@@ -86,13 +95,13 @@ export type Comment = {
  */
 const POST_SELECT = `
   id, room_id, pinned, author_id, text, tag, location, created_at,
-  profiles!posts_author_id_fkey(handle, name),
+  profiles!posts_author_id_fkey(handle, name, avatar_url),
   post_media(url, position, crop_shape, crop_zoom, crop_focus_x, crop_focus_y, video_aspect),
   post_likes(count),
   comments(count),
   polls(id, question, allow_multiple, poll_options(id, label, position, poll_votes(count))),
   events(id, title, starts_at, ends_at, location, link),
-  post_tags(user_id, profiles(handle, name))
+  post_tags(user_id, profiles(handle, name, avatar_url))
 ` as const;
 
 /**
@@ -114,7 +123,7 @@ type RawPost = {
   tag: string | null;
   location: string | null;
   created_at: string;
-  profiles: { handle: string; name: string } | null;
+  profiles: { handle: string; name: string; avatar_url: string | null } | null;
   post_media: {
     url: string;
     position: number;
@@ -144,7 +153,7 @@ type RawPost = {
   /** An OBJECT, not an array — `events.post_id` is unique, same reasoning as `polls` above. */
   events: { id: string; title: string; starts_at: string; ends_at: string | null; location: string | null; link: string | null } | null;
   /** An array — a post has many tags. Already filtered by RLS to posts the viewer can read. */
-  post_tags: { user_id: string; profiles: { handle: string; name: string } | null }[];
+  post_tags: { user_id: string; profiles: { handle: string; name: string; avatar_url: string | null } | null }[];
 };
 
 /**
@@ -196,12 +205,18 @@ async function hydratePosts(raw: RawPost[], userId: string, roleByUser?: Map<str
       authorId: p.author_id,
       authorHandle: p.profiles?.handle ?? 'unknown',
       authorName: p.profiles?.name ?? 'Deleted user',
+      authorAvatarPath: p.profiles?.avatar_url ?? null,
       authorRole: (p.author_id && roleByUser?.get(p.author_id)) || null,
       text: p.text,
       tag: p.tag,
       location: p.location,
       tags: (p.post_tags ?? [])
-        .map((t) => ({ userId: t.user_id, handle: t.profiles?.handle ?? 'unknown', name: t.profiles?.name ?? 'Deleted user' }))
+        .map((t) => ({
+          userId: t.user_id,
+          handle: t.profiles?.handle ?? 'unknown',
+          name: t.profiles?.name ?? 'Deleted user',
+          avatarPath: t.profiles?.avatar_url ?? null,
+        }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       createdAt: p.created_at,
       media: p.post_media
@@ -361,13 +376,18 @@ async function fetchPostsPage(roomId: string, userId: string, cursor: FeedCursor
 export async function fetchPostLikers(postId: string): Promise<TaggedPerson[]> {
   const { data, error } = await supabase
     .from('post_likes')
-    .select('user_id, created_at, profiles(handle, name)')
+    .select('user_id, created_at, profiles(handle, name, avatar_url)')
     .eq('post_id', postId)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []).map((row) => {
-    const profile = row.profiles as unknown as { handle: string; name: string } | null;
-    return { userId: row.user_id as string, handle: profile?.handle ?? 'unknown', name: profile?.name ?? 'Deleted user' };
+    const profile = row.profiles as unknown as { handle: string; name: string; avatar_url: string | null } | null;
+    return {
+      userId: row.user_id as string,
+      handle: profile?.handle ?? 'unknown',
+      name: profile?.name ?? 'Deleted user',
+      avatarPath: profile?.avatar_url ?? null,
+    };
   });
 }
 
@@ -394,20 +414,21 @@ export async function fetchPost(postId: string, userId: string) {
 export async function fetchComments(postId: string) {
   const { data, error } = await supabase
     .from('comments')
-    .select('id, parent_comment_id, author_id, text, created_at, profiles!comments_author_id_fkey(handle, name)')
+    .select('id, parent_comment_id, author_id, text, created_at, profiles!comments_author_id_fkey(handle, name, avatar_url)')
     .eq('post_id', postId)
     .is('deleted_at', null)
     .order('created_at', { ascending: true });
   if (error) throw error;
 
   return (data ?? []).map((c): Comment => {
-    const profile = c.profiles as unknown as { handle: string; name: string } | null;
+    const profile = c.profiles as unknown as { handle: string; name: string; avatar_url: string | null } | null;
     return {
       id: c.id,
       parentCommentId: c.parent_comment_id,
       authorId: c.author_id,
       authorHandle: profile?.handle ?? 'unknown',
       authorName: profile?.name ?? 'Deleted user',
+      authorAvatarPath: profile?.avatar_url ?? null,
       text: c.text,
       createdAt: c.created_at,
     };
@@ -513,7 +534,7 @@ export async function fetchTaggableMembers(roomId: string, userId: string): Prom
   const [membersRes, blocksRes] = await Promise.all([
     supabase
       .from('room_memberships')
-      .select('user_id, profiles!room_memberships_user_id_fkey(handle, name)')
+      .select('user_id, profiles!room_memberships_user_id_fkey(handle, name, avatar_url)')
       .eq('room_id', roomId)
       .eq('join_state', 'approved'),
     supabase.from('blocks').select('blocked_id').eq('blocker_id', userId),
@@ -524,8 +545,13 @@ export async function fetchTaggableMembers(roomId: string, userId: string): Prom
   return (membersRes.data ?? [])
     .filter((m) => m.user_id !== userId && !blocked.has(m.user_id))
     .map((m) => {
-      const profile = m.profiles as unknown as { handle: string; name: string } | null;
-      return { userId: m.user_id as string, handle: profile?.handle ?? 'unknown', name: profile?.name ?? 'Deleted user' };
+      const profile = m.profiles as unknown as { handle: string; name: string; avatar_url: string | null } | null;
+      return {
+        userId: m.user_id as string,
+        handle: profile?.handle ?? 'unknown',
+        name: profile?.name ?? 'Deleted user',
+        avatarPath: profile?.avatar_url ?? null,
+      };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -578,7 +604,13 @@ export async function votePoll(pollId: string, optionId: string) {
   if (error) throw error;
 }
 
-export type RoomActivityPreview = { authorName: string; summary: string; createdAt: string };
+export type RoomActivityPreview = {
+  authorName: string;
+  summary: string;
+  /** A small grey icon in front of the summary when the post has a photo or video (components/PreviewLine.tsx). */
+  icon: 'camera' | 'video' | null;
+  createdAt: string;
+};
 
 const ACTIVITY_PREVIEW_MAX_CHARS = 60;
 
@@ -591,11 +623,13 @@ function truncate(text: string, max: number) {
  * The single newest post in a Room, condensed into a WhatsApp/Telegram-
  * style "Name: content" line (plus its timestamp) for Home's Room list.
  * A poll's question takes priority over the post's own text (the more
- * notable content when both exist on one post). Below that, a photo's
- * camera-icon prefix always shows whenever the post has media — WhatsApp
- * never drops the 📷 just because a caption exists (it shows "📷 <caption>",
- * not the caption alone), so a captioned photo post here still reads as a
- * photo at a glance instead of getting mistaken for a plain text post.
+ * notable content when both exist on one post). Below that, a media icon
+ * always shows whenever the post has media — WhatsApp never drops it just
+ * because a caption exists (it shows the icon and the caption, not the
+ * caption alone), so a captioned photo post here still reads as a photo at
+ * a glance instead of getting mistaken for a plain text post. The icon is
+ * the app's own grey one (`icon`), photo or video by the first item;
+ * until 2026-12-07 it was a "📷" in the text, for videos too (Thenuja).
  * Returns null when the Room has no posts yet — distinct from "still
  * loading", which the caller represents separately.
  *
@@ -606,10 +640,9 @@ function truncate(text: string, max: number) {
 export async function fetchLatestPostPreview(roomId: string): Promise<RoomActivityPreview | null> {
   const { data, error } = await supabase
     .from('posts')
-    // post_media(id) — only its presence matters here (the 📷 prefix
-    // below), not the URL: this preview never shows the image itself,
-    // just the WhatsApp-style "📷 <caption>" text.
-    .select('text, created_at, profiles!posts_author_id_fkey(name), post_media(id), polls(question), events(title)')
+    // post_media(url, position) — never shown here, only whether there's
+    // media and whether the first item is a video (its extension).
+    .select('text, created_at, profiles!posts_author_id_fkey(name), post_media(url, position), polls(question), events(title)')
     .eq('room_id', roomId)
     .is('deleted_at', null)
     .order('created_at', { ascending: false })
@@ -622,26 +655,30 @@ export async function fetchLatestPostPreview(roomId: string): Promise<RoomActivi
     text: string | null;
     created_at: string;
     profiles: { name: string } | null;
-    post_media: { id: string }[];
+    post_media: { url: string; position: number }[];
     polls: { question: string } | null;
     events: { title: string } | null;
   };
 
+  const firstMedia = [...row.post_media].sort((a, b) => a.position - b.position)[0];
+  const mediaKind = firstMedia ? mediaKindFromPath(firstMedia.url) : null;
+  const showsMedia = !row.events && !row.polls && mediaKind !== null;
   const summary = row.events
     ? `New event — ${row.events.title}`
     : row.polls
     ? `New poll — ${row.polls.question}`
-    : row.post_media.length > 0
-      ? row.text
-        ? `📷 ${truncate(row.text, ACTIVITY_PREVIEW_MAX_CHARS)}`
-        : '📷 Photo'
-      : row.text
-        ? truncate(row.text, ACTIVITY_PREVIEW_MAX_CHARS)
-        : '';
+    : row.text
+      ? truncate(row.text, ACTIVITY_PREVIEW_MAX_CHARS)
+      : mediaKind === 'video'
+        ? 'Video'
+        : mediaKind === 'image'
+          ? 'Photo'
+          : '';
 
   return {
     authorName: row.profiles?.name ?? 'Someone',
     summary,
+    icon: showsMedia ? (mediaKind === 'video' ? 'video' : 'camera') : null,
     createdAt: row.created_at,
   };
 }

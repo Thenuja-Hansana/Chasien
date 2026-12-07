@@ -517,7 +517,7 @@ export default function RoomHome() {
                 })
               }
             >
-              <Avatar gradient={s.author_id ?? 'mara'} letter={s.authorName.charAt(0).toUpperCase()} size={60} ring />
+              <Avatar gradient={s.author_id ?? 'mara'} photoPath={s.authorAvatarPath} letter={s.authorName.charAt(0).toUpperCase()} size={60} ring />
               <Text style={styles.storyLabel} numberOfLines={1}>
                 {s.authorHandle || s.authorName}
               </Text>

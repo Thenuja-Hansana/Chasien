@@ -382,7 +382,7 @@ export default function ChatView() {
         <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Go back">
           <Icon name="back" size={22} color={colors.text} />
         </Pressable>
-        <Avatar gradient={avatarKey} letter={summary.title.charAt(0).toUpperCase()} shape={summary.kind === 'room_channel' ? 'square' : 'circle'} size={38} />
+        <Avatar gradient={avatarKey} photoPath={summary.otherAvatarPath} letter={summary.title.charAt(0).toUpperCase()} shape={summary.kind === 'room_channel' ? 'square' : 'circle'} size={38} />
         <View style={styles.headerText}>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {summary.kind === 'room_channel' ? summary.channel_name : summary.title}

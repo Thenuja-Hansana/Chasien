@@ -43,6 +43,8 @@ export type AppNotification = {
   actor_id: string | null;
   actorHandle: string;
   actorName: string;
+  /** The actor's profile photo, a storage path for <Avatar photoPath> (lib/avatars.ts). Null for none. */
+  actorAvatarPath: string | null;
   room_id: string | null;
   roomSlug: string | null;
   roomName: string | null;
@@ -59,7 +61,7 @@ type NotificationRow = {
   data: Record<string, unknown>;
   read_at: string | null;
   created_at: string;
-  profiles: { handle: string; name: string } | null;
+  profiles: { handle: string; name: string; avatar_url: string | null } | null;
   rooms: { slug: string; name: string } | null;
 };
 
@@ -70,6 +72,7 @@ function toAppNotification(row: NotificationRow): AppNotification {
     actor_id: row.actor_id,
     actorHandle: row.profiles?.handle ?? '',
     actorName: row.profiles?.name ?? 'Someone',
+    actorAvatarPath: row.profiles?.avatar_url ?? null,
     room_id: row.room_id,
     roomSlug: row.rooms?.slug ?? null,
     roomName: row.rooms?.name ?? null,
@@ -87,7 +90,7 @@ function toAppNotification(row: NotificationRow): AppNotification {
  * PostgREST with PGRST201, so the constraint must be named.
  */
 const NOTIFICATION_SELECT =
-  'id, type, actor_id, room_id, data, read_at, created_at, profiles!notifications_actor_id_fkey(handle, name), rooms(slug, name)';
+  'id, type, actor_id, room_id, data, read_at, created_at, profiles!notifications_actor_id_fkey(handle, name, avatar_url), rooms(slug, name)';
 
 /**
  * Most recent 50 — this is an activity feed, not paginated history; matches
