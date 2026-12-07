@@ -1855,8 +1855,8 @@ code and loads everything from Metro on this laptop.
         a Photo | Video switch on the Post tab's camera; New Story gets
         "Take photo" and "Record video" (it could only take photos).
       - A person's profile photo wherever they appear (one migration,
-        20261207100000, for search and DMs; until it's on production,
-        those two show the letter there).
+        20261207100000, for search and DMs; on production since
+        2026-12-07).
       - Explore: "Joined" instead of an "Open" that tried to join again.
       - Grey icons instead of colour emoji in previews.
       - A warning before removing a photo or video from a draft.

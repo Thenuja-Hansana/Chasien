@@ -324,6 +324,27 @@ been:
 **Not done:** the migration isn't on production. Until it is, search
 results and DM rows show the letter there.
 
+**Committed** as `d845565`, under your name only. Not pushed to GitHub.
+
+### 13. The migration on production
+**You said:** push the migration to production. In order:
+- **Dry run:** `20261207100000` was the only migration production
+  didn't have.
+- **Read-only, before:** `search_profiles()` returned id, handle, name;
+  `my_inbox` had 27 columns and no photo columns; only signed-in users
+  could call the function.
+- **Pushed** with `db push --remote`.
+- **Read-only, after:** the function returns `avatar_url` too, is still
+  SECURITY INVOKER with `search_path` set, callable signed in only;
+  `my_inbox` has 29 columns, both DM photo columns among them, still
+  `security_invoker`, readable signed in only. Nothing left to push.
+  The security advisor (`db advisors --remote`) listed nothing.
+- **On the A14:** a search for "the" shows Thenuh's photo; ThenujaCodes,
+  with no photo, keeps the letter.
+
+The roadmap and decision-log now say it's on production. Those two
+small doc changes and this entry aren't committed yet.
+
 ---
 
 ## 2026-12-03 — Clip compression: the first native build on this laptop

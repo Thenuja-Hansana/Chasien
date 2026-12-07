@@ -37,7 +37,9 @@ the photo; every other avatar drew the first letter.
   back in the same file), and `my_inbox` adds both DM people's paths.
   Both stay SECURITY INVOKER; nothing becomes readable that wasn't.
   The app reads the new inbox columns as optional, so it works against
-  a database that doesn't have them yet.
+  a database that doesn't have them yet. **On production 2026-12-07**,
+  with Thenuja's OK: a dry run first, then a read-only check that the
+  function, the view and their grants came out as on the local stack.
 - **Why a changed photo shows everywhere:** content doesn't keep a copy;
   it's read with the author's current `avatar_url`, and each upload has
   a new path, so no cached URL or image stands in for the new one.
